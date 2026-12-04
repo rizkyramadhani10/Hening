@@ -1,0 +1,6 @@
+__pycache__/
+*.egg-info/
+build/
+dist/
+*.spa.tmp
+.spotx-studio.json
