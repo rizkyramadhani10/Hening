@@ -50,7 +50,7 @@ Di 1.3.x registry remote-config juga sudah pindah ke modul native, dan chunk UI 
 
 Setiap apply **selalu dimulai dari backup asli** (`Apps/xpui.bak`), jadi mematikan tweak benar-benar menghapusnya. Anchor yang tidak cocok dilewati dan dilaporkan, bukan error.
 
-## Preset remote-config 1..x (semua terverifikasi ada di registry 1.2.94.583)
+## Preset remote-config 1.2.x (semua terverifikasi ada di registry 1.2.94.583)
 
 `hideUpgradeCTA`, `disablePremiumOnlyModal`, `enableSleepTimer`, `enablePeekNpv`, `enableFullscreenMode`, `enableFullscreenLibrary`, `enableNewRecentsPage`, `enableListeningStatsModal`, `enableTasteProfilePage`, `enableAlbumSortByReleaseDate`, `enableYlxReverseSorting`, `enableYlxGroupByLabels`, `enableYlxMultiSelect`, `enableTracklistColumnsSorting`, `enableKeyNotationToggle`, `enableCamelotKeyBadge`, `enableExclusiveModeSetting`, `enableTrackChangeNotificationsToggle`, `enableShareActionBarButton` (ON); `enableLyricsUpsell`, `enableInAppMessaging`, `enableHpto` (OFF). Enum `enableLyricsVariationsInNPV=ALWAYS_VISIBLE`. `enableDebugTools` opsional, default OFF.
 
