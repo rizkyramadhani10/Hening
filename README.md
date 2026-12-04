@@ -23,7 +23,7 @@ Jendela Hening menampilkan empat fakta dan satu tombol untuk tiap tindakan:
 Tombol:
 
 1. **Hilangkan iklan sekarang**: menutup Spotify, mengubah file, selesai.
-2. **Matikan auto-update Spotify**: mengunci file supaya Spotify tidak bisa memperbarui dirinya. Bisa dinyalakan lagi kapan saja.
+2. **Matikan auto-update Spotify**: mengunci folder staging updater supaya Spotify tidak bisa memperbarui dirinya. Bisa dinyalakan lagi kapan saja.
 3. **Kembalikan ke Spotify asli**: memulihkan dari cadangan otomatis.
 4. **Periksa versi terbaru di internet**: membandingkan versi terpasang dengan server.
 5. **Buka folder Spotify**: membuka lokasi file di Explorer.
@@ -36,8 +36,9 @@ Tidak ada unggahan. Tidak perlu hak administrator.
 hening              # wizard interaktif (apply / restore / auto-update)
 hening status       # versi, layout, status patch, ada-tidaknya cadangan
 hening versions     # versi terpasang vs terbaru (tambah --remote untuk tanya server)
-hening update       # status auto-update
-hening update --on  # nyalakan auto-update lagi
+hening update         # status auto-update
+hening update --block # matikan auto-update
+hening update --on    # nyalakan auto-update lagi
 hening restore      # pulihkan Spotify asli
 ```
 
@@ -70,9 +71,13 @@ Inti iklan ada di modul native, jadi yang dipatch adalah titik konsumennya di Ja
 
 ## Auto-update
 
-Spotify 1.3.x memperbarui dirinya dari dalam proses: `Spotify.dll` memanggil `spclient.wg.spotify.com/desktop-update/v2/update` lalu menimpa biner di `%APPDATA%\Spotify`. Tidak ada task terjadwal dan tidak ada folder `Update`. Jejaknya adalah file `.bak` di folder itu.
+Spotify 1.3.x memperbarui dirinya dari dalam proses: `Spotify.dll` memanggil `spclient.wg.spotify.com/desktop-update/v2/update` lalu menimpa biner di `%APPDATA%\Spotify`. Tidak ada task terjadwal. Jejaknya adalah file `.bak` di folder itu.
 
-Hening mematikannya tanpa admin: memberi ACE deny `W,D` pada `Spotify.exe`, `Spotify.dll`, `SpotifyLauncher.exe`, `libcef.dll`, `chrome_elf.dll` lewat `icacls`. Updater gagal menimpa; streaming, login, dan setelan tidak tersentuh. `hening update --on` (atau tombol di GUI) menghapus ACE-nya lagi.
+Hening mematikannya tanpa admin dengan cara yang sama seperti SpotX: yang dikunci bukan biner Spotify, melainkan folder staging unduhan, yaitu `%LOCALAPPDATA%\Spotify\Update`. Updater menyiapkan file baru di folder itu sebelum mengganti biner, jadi deny `W,D` di folder tersebut membuat update gagal di tahap awal, sebelum satu pun file Spotify tersentuh. Folder dibuat kalau belum ada, lalu dikunci lewat `icacls`.
+
+Kenapa bukan ACL di file biner: mengunci `Spotify.exe` dengan deny `W` atau `D` membuat Windows menolak membukanya (`Windows cannot access the specified device, path, or file`) karena loader meminta hak yang sama. Spotify lalu tidak bisa dibuka sama sekali. Folder staging tidak pernah dibuka oleh loader, jadi aman.
+
+`hening update --on` (atau tombol di GUI) menghapus ACE-nya lagi. Login, streaming, dan setelan tidak pernah tersentuh.
 
 ## Cadangan dan pemulihan
 
@@ -86,5 +91,5 @@ Windows, Python 3.10+ (stdlib saja), Spotify Desktop dari spotify.com (bukan Mic
 
 - 1.3.12.2781: live-apply, iklan hilang, dikonfirmasi pemilik mesin.
 - 1.2.94.583: apply pada salinan bundle (E2E), bukan live.
-- Auto-update: siklus kunci/buka diuji pada file nyata; tulis dan rename ke biner terkunci ditolak.
+- Auto-update: kunci folder staging diuji pada folder nyata. `block` menolak tulis dan rename di dalamnya, `unblock` membukanya kembali. Spotify tetap bisa dibuka (7 proses) dengan kunci aktif. Deny pada file biner sengaja ditinggalkan karena memblokir `CreateProcess`.
 - GUI: dibangun, seluruh tombol punya aksi, status berubah dua arah tanpa error.

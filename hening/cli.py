@@ -127,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--remote", action="store_true", help="untuk 'versions': tanya server")
     ap.add_argument("--on", action="store_true", help="untuk 'update': nyalakan auto-update lagi")
+    ap.add_argument("--block", action="store_true", help="untuk 'update': matikan auto-update")
     ns = ap.parse_args(argv)
 
     if ns.cmd == "gui":
@@ -150,7 +151,8 @@ def main(argv: list[str] | None = None) -> int:
     if ns.cmd == "update":
         from . import update as upd
 
-        return upd.main(["unblock" if ns.on else "status"])
+        action = "unblock" if ns.on else ("block" if ns.block else "status")
+        return upd.main([action])
 
     _print_logo()
     ver = spotify_version()

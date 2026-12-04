@@ -1,13 +1,22 @@
 """Blokir auto-update Spotify Desktop (Windows) tanpa admin.
 
-Spotify 1.3.x memperbarui dirinya dari dalam proses: Spotify.dll polling
-``spclient.wg.spotify.com/desktop-update/v2/update`` lalu menimpa file biner
-di %APPDATA%\\Spotify (folder milik user, tanpa task terjadwal, tanpa folder
-Update). Cara mematikannya tanpa admin: beri ACE deny "Write" pada file biner
-utama supaya updater tidak bisa menimpanya. Login, streaming, dan prefs tidak
-tersentuh karena Spotify hanya menulis ke file lain di folder yang sama.
+Mekanisme mengikuti SpotX: yang dikunci bukan biner Spotify, melainkan folder
+staging tempat updater menaruh unduhannya, yaitu ``%LOCALAPPDATA%\\Spotify\\Update``.
+Updater butuh folder itu untuk menyiapkan file baru sebelum mengganti biner.
+Beri ACE deny Write+Delete kepada user pada folder itu, dan updater gagal di
+tahap menyiapkan unduhan, sebelum menyentuh satu pun file Spotify.
 
-Reversibel penuh lewat ``unblock()`` (menghapus ACE deny).
+Kenapa bukan ACL di file biner: mengunci ``Spotify.exe`` dengan deny W atau D
+membuat Windows menolak CreateProcess ("Windows cannot access the specified
+device, path, or file"), karena loader membuka file dengan hak yang tersaring
+oleh ACE itu. Folder staging tidak pernah dibuka oleh loader, jadi Spotify tetap
+start normal.
+
+Kalau folder ``Update`` belum ada (Spotify 1.3.x tidak membuatnya sampai ada
+update), folder dibuat kosong lebih dulu, lalu dikunci. Ini juga yang dipakai
+``Unlock-Folder`` di SpotX.
+
+Reversibel penuh lewat ``unblock()``.
 """
 
 from __future__ import annotations
@@ -16,21 +25,17 @@ import os
 import re
 import subprocess
 
-from .common import spotify_dir
-
-# File yang harus tidak bisa ditimpa supaya update gagal terpasang.
-LOCKED = ("Spotify.exe", "Spotify.dll", "SpotifyLauncher.exe", "libcef.dll", "chrome_elf.dll")
-
 _icacls = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "icacls.exe")
+
+
+def staging_dir() -> str:
+    """Folder staging updater: %LOCALAPPDATA%\\Spotify\\Update."""
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
+    return os.path.join(base, "Spotify", "Update")
 
 
 def _user() -> str:
     return os.environ.get("USERDOMAIN", "") + "\\" + os.environ.get("USERNAME", "user")
-
-
-def _deny_args(user: str) -> str:
-    # W = tulis (timpa in-place), D = hapus/rename (geser file lama jadi .bak)
-    return f"{user}:(W,D)"
 
 
 def _run(args: list[str]) -> tuple[int, str]:
@@ -38,64 +43,47 @@ def _run(args: list[str]) -> tuple[int, str]:
     return p.returncode, (p.stdout or "") + (p.stderr or "")
 
 
-def _targets() -> list[str]:
-    base = spotify_dir()
-    out = []
-    for n in LOCKED:
-        p = os.path.join(base, n)
-        if os.path.isfile(p):
-            out.append(p)
-    return out
-
-
 def _has_deny(path: str) -> bool:
     rc, out = _run([_icacls, path])
     if rc != 0:
         return False
-    # icacls menulis ACE deny sebagai "(DENY)(W)" atau "(DENY)(W,D)".
-    return re.search(r"\(DENY\)\([^)]*\bW\b", out) is not None
+    return re.search(r"\(DENY\)", out) is not None
 
 
 def status() -> dict:
-    """Kembalikan {'blocked': bool, 'locked': [nama file terkunci], 'missing': [nama file tidak ada]}."""
-    locked, missing = [], []
-    base = spotify_dir()
-    for n in LOCKED:
-        p = os.path.join(base, n)
-        if not os.path.isfile(p):
-            missing.append(n)
-        elif _has_deny(p):
-            locked.append(n)
-    return {"blocked": bool(locked), "locked": locked, "missing": missing}
+    """{'blocked': bool, 'path': str, 'exists': bool}."""
+    p = staging_dir()
+    exists = os.path.isdir(p)
+    return {"blocked": exists and _has_deny(p), "path": p, "exists": exists}
 
 
 def block() -> list[str]:
-    """Beri ACE deny Write pada biner Spotify. Kembalikan daftar file yang dikunci."""
-    user = _user()
-    done = []
-    for p in _targets():
-        if _has_deny(p):
-            done.append(os.path.basename(p))
-            continue
-        rc, _ = _run([_icacls, p, "/deny", _deny_args(user)])
-        if rc == 0:
-            done.append(os.path.basename(p))
-    return done
+    """Buat (kalau perlu) dan kunci folder staging. Kembalikan path yang dikunci."""
+    p = staging_dir()
+    try:
+        os.makedirs(p, exist_ok=True)
+    except OSError as e:
+        return [f"gagal membuat {p}: {e}"]
+    if _has_deny(p):
+        return [p]
+    rc, out = _run([_icacls, p, "/deny", f"{_user()}:(W,D)"])
+    if rc == 0 and _has_deny(p):
+        return [p]
+    return [f"gagal mengunci {p}: {out.strip()[:200]}"]
 
 
 def unblock() -> list[str]:
-    """Hapus ACE deny Write. Kembalikan daftar file yang dibuka kembali."""
+    """Hapus ACE deny pada folder staging. Kembalikan path yang dibuka."""
+    p = staging_dir()
+    if not os.path.isdir(p):
+        return []
+    if not _has_deny(p):
+        return []  # tidak ada yang perlu dibuka
     user = _user()
-    done = []
-    for p in _targets():
-        if not _has_deny(p):
-            continue
-        _run([_icacls, p, "/remove:d", user])
-        if _has_deny(p):
-            _run([_icacls, p, "/remove", user])
-        if not _has_deny(p):
-            done.append(os.path.basename(p))
-    return done
+    _run([_icacls, p, "/remove:d", user])
+    if _has_deny(p):
+        _run([_icacls, p, "/remove", user])
+    return [] if _has_deny(p) else [p]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -105,13 +93,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("action", choices=["status", "block", "unblock"], nargs="?", default="status")
     ns = ap.parse_args(argv)
     if ns.action == "block":
-        print("Terkunci:", ", ".join(block()) or "tidak ada")
+        for line in block():
+            print("Dikunci:", line)
     elif ns.action == "unblock":
-        print("Dibuka:", ", ".join(unblock()) or "tidak ada")
+        done = unblock()
+        print("Dibuka:", ", ".join(done) if done else "tidak ada yang terkunci")
     st = status()
     print("Auto-update:", "MATI (terblokir)" if st["blocked"] else "AKTIF (default Spotify)")
-    if st["missing"]:
-        print("Tidak ditemukan:", ", ".join(st["missing"]))
+    print("Folder staging:", st["path"], "(ada)" if st["exists"] else "(belum ada)")
     return 0
 
 
