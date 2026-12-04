@@ -1,0 +1,2 @@
+[console_scripts]
+spotx-studio = spotx_studio.cli:main
