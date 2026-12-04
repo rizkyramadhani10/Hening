@@ -4,6 +4,11 @@ Semua aksi memanggil modul yang sudah diuji: `versions` (cek versi + status),
 `update` (blokir auto-update), `own`/`spa` (patch dan restore). GUI tidak
 menyimpan logika sendiri, jadi tidak ada dua sumber kebenaran.
 
+Threading: tkinter hanya boleh disentuh dari thread utama. Pekerjaan berat
+(download, icacls, patch zip) jalan di thread latar, dan hasilnya dititipkan
+lewat `queue.Queue` yang dikuras oleh thread utama. Worker tidak pernah
+memanggil widget, `after`, atau variabel tk sama sekali.
+
 Desain: terang (aplikasi utilitas, bukan identitas brand gelap), satu aksen
 hijau tua yang menandai status "aman/aktif", radius kecil konsisten, tanpa
 gradien/glow. Tujuannya: orang non-teknis langsung tahu keadaan Spotify-nya
@@ -12,10 +17,11 @@ dan satu tombol untuk tiap aksi.
 
 from __future__ import annotations
 
+import queue
 import threading
 import tkinter as tk
 from tkinter import messagebox
-from typing import Any
+from typing import Any, Callable
 
 from . import common, own, spa, update, versions
 
@@ -33,6 +39,8 @@ FONT_H = ("Segoe UI Semibold", 17)
 FONT_L = ("Segoe UI Semibold", 11)
 FONT_BIG = ("Segoe UI Semibold", 10)
 
+TICK_MS = 40  # jeda kuras antrean; cukup halus untuk mata, murah untuk CPU
+
 
 class App(tk.Tk):
     def __init__(self) -> None:
@@ -42,7 +50,11 @@ class App(tk.Tk):
         self.minsize(600, 560)
         self.configure(bg=BG)
         self._busy = False
+        self._closing = False
+        self._latest_cache: tuple[str, str] | None = None  # (teks, warna) hasil cek remote
+        self._q: queue.Queue = queue.Queue()
         self._build()
+        self.after(TICK_MS, self._drain)
         self.after(80, self.refresh)
 
     # ---------- layout ----------
@@ -57,7 +69,7 @@ class App(tk.Tk):
             font=FONT, bg=BG, fg=MUTED, wraplength=600, justify="left",
         ).pack(anchor="w", pady=(2, 0))
 
-        # Status: satu panel, tiga baris fakta. Fokus utama layar.
+        # Status: satu panel, empat baris fakta. Fokus utama layar.
         card = tk.Frame(self, bg=CARD, highlightbackground=LINE, highlightthickness=1)
         card.pack(fill="x", padx=pad, pady=(10, 0))
         inner = tk.Frame(card, bg=CARD)
@@ -128,7 +140,7 @@ class App(tk.Tk):
     def _btn(self, parent, text: str, cmd, primary: bool = False) -> tk.Button:
         kw: dict[str, Any] = dict(
             text=text, command=cmd, font=FONT_BIG, relief="flat", bd=0,
-            activebackground=ACCENT if primary else "#ececeB",
+            activebackground=ACCENT if primary else "#ececeb",
             activeforeground="#ffffff" if primary else INK,
             cursor="hand2", highlightthickness=2, highlightbackground=BG,
             highlightcolor=ACCENT, padx=10, pady=2, anchor="center",
@@ -142,53 +154,98 @@ class App(tk.Tk):
         b.bind("<space>", lambda _e: b.invoke())
         return b
 
-    # ---------- util ----------
+    # ---------- penyeberangan thread ----------
+    def _post(self, fn: Callable, *a, **kw) -> None:
+        """Titipkan pekerjaan UI; aman dipanggil dari thread mana pun."""
+        if self._closing:
+            return
+        self._q.put((fn, a, kw))
+
+    def _drain(self) -> None:
+        """Kuras antrean di thread utama. Satu-satunya tempat widget disentuh."""
+        if self._closing:
+            return
+        while True:
+            try:
+                fn, a, kw = self._q.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                fn(*a, **kw)
+            except tk.TclError:
+                pass
+            except Exception as e:  # jangan biarkan satu callback mematikan loop
+                try:
+                    self._say_raw(f"Kesalahan tampilan: {type(e).__name__}: {e}")
+                except Exception:
+                    pass
+        try:
+            self.after(TICK_MS, self._drain)
+        except tk.TclError:
+            pass
+
+    # ---------- util (dua lapis: aman-thread + mentah) ----------
     def say(self, msg: str) -> None:
+        self._post(self._say_raw, msg)
+
+    def _say_raw(self, msg: str) -> None:
         self.log.configure(state="normal")
         self.log.insert("end", msg.rstrip() + "\n")
         self.log.see("end")
         self.log.configure(state="disabled")
 
     def clear_log(self) -> None:
+        self._post(self._clear_raw)
+
+    def _clear_raw(self) -> None:
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
 
     def set_busy(self, busy: bool, note: str = "") -> None:
+        self._post(self._set_busy_raw, busy, note)
+
+    def _set_busy_raw(self, busy: bool, note: str = "") -> None:
         self._busy = busy
         state = "disabled" if busy else "normal"
         for b in (self.btn_patch, self.btn_update, self.btn_restore, self.btn_check, self.btn_folder):
             b.configure(state=state)
         if note:
             self.lbl_state.configure(text=note, fg=MUTED)
+        if not busy:
+            self.refresh()
 
-    def run_bg(self, fn, note: str) -> None:
+    def run_bg(self, fn: Callable[[], None], note: str) -> None:
         if self._busy:
             return
-        self.set_busy(True, note)
+        # Set _busy di thread utama, jadi dua klik cepat tidak lolos.
+        self._set_busy_raw(True, note)
 
         def work():
             try:
                 fn()
             except Exception as e:  # galat ditampilkan, bukan crash
-                self.say(f"Gagal: {type(e).__name__}: {e}")
-                messagebox.showerror("Hening", f"Terjadi masalah:\n\n{type(e).__name__}: {e}")
+                self._post(self._say_raw, f"Gagal: {type(e).__name__}: {e}")
+                self._post(
+                    messagebox.showerror, "Hening",
+                    f"Terjadi masalah:\n\n{type(e).__name__}: {e}",
+                )
             finally:
-                self.set_busy(False)
-                try:
-                    self.refresh()
-                except Exception:
-                    pass
+                self._post(self._set_busy_raw, False)
 
         threading.Thread(target=work, daemon=True).start()
 
     # ---------- status ----------
+    def _set_latest_raw(self, text: str, color: str) -> None:
+        self._latest_cache = (text, color)
+        self.rows["latest"].configure(text=text, fg=color)
+
     def refresh(self) -> None:
         try:
             r = versions.report(check_remote=False)
         except Exception as e:
             self.lbl_state.configure(text="Tidak bisa membaca Spotify", fg=WARN)
-            self.say(f"Baca status gagal: {e}")
+            self._say_raw(f"Baca status gagal: {e}")
             return
         u = update.status()
 
@@ -196,10 +253,13 @@ class App(tk.Tk):
         self.rows["installed"].configure(text=inst)
         if r["latest"]:
             same = not r["update_available"]
-            self.rows["latest"].configure(
-                text=f"{r['latest']} (kamu paling baru)" if same else f"{r['latest']} (ada versi baru)",
-                fg=INK if same else WARN,
+            self._set_latest_raw(
+                f"{r['latest']} (kamu paling baru)" if same else f"{r['latest']} (ada versi baru)",
+                INK if same else WARN,
             )
+        elif self._latest_cache:
+            # hasil cek remote tetap tampil walau cache lokal tidak punya data
+            self.rows["latest"].configure(text=self._latest_cache[0], fg=self._latest_cache[1])
         else:
             self.rows["latest"].configure(text="belum diperiksa", fg=MUTED)
 
@@ -210,8 +270,7 @@ class App(tk.Tk):
         self.btn_patch.configure(
             text="Perbarui patch iklan" if r["patched"] else "Hilangkan iklan sekarang"
         )
-        if not r["backup"] and not r["patched"]:
-            self.btn_restore.configure(state="disabled")
+        self.btn_restore.configure(state="normal" if r["backup"] else "disabled")
 
         if u["blocked"]:
             self.rows["autoupd"].configure(text="dimatikan (versi terkunci)", fg=ACCENT)
@@ -232,9 +291,19 @@ class App(tk.Tk):
 
         def job():
             r = versions.report(check_remote=True)
-            if r["remote_ok"]:
+            if r["remote_ok"] and r.get("latest"):
+                same = not r.get("update_available")
+                self._post(
+                    self._set_latest_raw,
+                    f"{r['latest']} (kamu paling baru)" if same else f"{r['latest']} (ada versi baru)",
+                    INK if same else WARN,
+                )
                 self.say(f"Terbaru di server: {r['latest']}")
-                self.say("Versi kamu sudah paling baru." if not r["update_available"] else "Ada versi lebih baru. Update lewat Spotify, lalu jalankan Hening lagi.")
+                self.say(
+                    "Versi kamu sudah paling baru."
+                    if not r["update_available"]
+                    else "Ada versi lebih baru. Update lewat Spotify, lalu jalankan Hening lagi."
+                )
             else:
                 self.say(f"Server tidak menjawab: {r['remote_error']}. Data cache dipakai kalau ada.")
 
@@ -244,9 +313,11 @@ class App(tk.Tk):
         st = update.status()
         if st["blocked"]:
             self.clear_log()
+
             def job():
                 done = update.unblock()
                 self.say("Auto-update dinyalakan lagi. File dibuka: " + (", ".join(done) or "tidak ada"))
+
             self.run_bg(job, "Menyalakan auto-update...")
             return
         if not messagebox.askyesno(
@@ -257,10 +328,12 @@ class App(tk.Tk):
         ):
             return
         self.clear_log()
+
         def job():
             done = update.block()
             self.say("Auto-update dimatikan. File dikunci: " + (", ".join(done) or "tidak ada"))
             self.say("Untuk update manual: nyalakan lagi, update Spotify, lalu patch ulang.")
+
         self.run_bg(job, "Mengunci versi...")
 
     def on_patch(self) -> None:
@@ -308,9 +381,13 @@ class App(tk.Tk):
 
         try:
             os.startfile(str(common.spotify_dir()))
-            self.say(f"Membuka {common.spotify_dir()}")
+            self._say_raw(f"Membuka {common.spotify_dir()}")
         except Exception as e:
-            self.say(f"Gagal membuka folder: {e}")
+            self._say_raw(f"Gagal membuka folder: {e}")
+
+    def destroy(self) -> None:
+        self._closing = True
+        super().destroy()
 
 
 def main() -> int:
