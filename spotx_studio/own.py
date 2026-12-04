@@ -1,0 +1,220 @@
+"""Own patch engine for SpotX Studio (independent of SpotX's patches.json).
+
+Every pattern here was derived from reverse engineering Spotify Desktop's own bundle:
+
+  1.2.x  single bundle xpui.js. Ads: adsCoreConnector.getAd. Remote config: server
+         overrides are built in cA() and passed to <Mod>.Vk.fromJSON, so our map is
+         merged in right before it.
+  1.3.x  code-split UI (dwp-* chunks + xpui-snapshot.js). Ads core and the remote
+         config registry moved into native modules, so the patch sits on the JS
+         consumer side: every ad slot read is short-circuited to "no ad".
+
+Guarantees:
+- Always applied on top of the clean backup, so each patch is idempotent.
+- A non-matching regex is reported, never fatal.
+- Nothing survives restore (restore = copy of the clean backup).
+- Remote-config (1.2.x): our map is merged into the overrides object after the
+  server values, with a fallback to the server-only object when fromJSON rejects a
+  key (unknown on another client version), so a bad override never blanks the config.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import zipfile
+
+from . import spa
+from .common import xpui_spa_path
+
+# What the wizard collects. Keys stay stable: persisted in ~/.spotx-studio.json.
+DEFAULTS: dict = {
+    "no_ads": True,          # no ad slot ever yields an ad
+    "rc": {},                # remote-config name -> value (1.2.x only)
+    "cache_size_mb": 0,      # 0 = leave Spotify default
+}
+
+# Remote-config presets (1.2.x): bool registry properties (S.m9). Forced regardless
+# of the server assignment via the merge in the overrides fetch function.
+RC_PRESETS: dict[str, bool] = {
+    "hideUpgradeCTA": True,
+    "disablePremiumOnlyModal": True,
+    "enableLyricsUpsell": False,
+    "enableInAppMessaging": False,
+    "enableHpto": False,
+    "enableSleepTimer": True,
+    "enablePeekNpv": True,
+    "enableFullscreenMode": True,
+    "enableFullscreenLibrary": True,
+    "enableNewRecentsPage": True,
+    "enableListeningStatsModal": True,
+    "enableTasteProfilePage": True,
+    "enableAlbumSortByReleaseDate": True,
+    "enableYlxReverseSorting": True,
+    "enableYlxGroupByLabels": True,
+    "enableYlxMultiSelect": True,
+    "enableTracklistColumnsSorting": True,
+    "enableKeyNotationToggle": True,
+    "enableCamelotKeyBadge": True,
+    "enableExclusiveModeSetting": True,
+    "enableTrackChangeNotificationsToggle": True,
+    "enableShareActionBarButton": True,
+}
+
+# Optional (not in presets): enableDebugTools (default off).
+
+# Enum property enableLyricsVariationsInNPV: values CONTROL / ALWAYS_VISIBLE /
+# REDUCED_VISIBILITY / BOUNDED_PERSISTENCE / PERSISTENT_UNLIMITED.
+RC_LYRICS_ENUM = "enableLyricsVariationsInNPV"
+RC_LYRICS_NPV = "ALWAYS_VISIBLE"
+
+# --------------------------------------------------------------- anchors (1.2.x)
+
+# cA(): fetches server overrides (getOverrides) then builds the config via
+# `<Mod>.Vk.fromJSON(n)`. We merge globalThis.__spotx_rc after the server values.
+RC_FETCH_ANCHOR = (
+    r'async function (\w+)\(e\)\{try\{let t=new (\w+)\._q\(e\),i=await t\.getOverrides\(\{\}\),'
+    r'r=i\.overrides\?\.properties\?\?\[\],n=Object\.create\(null\);'
+    r'for\(let e of r\)"desktop-ui"===e\.componentId&&\(void 0!==e\.boolValue\?n\[e\.name\]=e\.boolValue\.value:'
+    r'void 0!==e\.intValue\?n\[e\.name\]=e\.intValue\.value:void 0!==e\.enumValue&&\(n\[e\.name\]=e\.enumValue\.value\)\);'
+    r'return (\w+)\.Vk\.fromJSON\(n\)\}'
+)
+
+# Single choke point for every ad request. Callers already handle `undefined`
+# (`if(!t)throw Error("No ad available for slot ...")`).
+ADS_GETAD_ANCHOR = (
+    r'async getAd\(e,t\)\{let i=\(await (\w+)\.getAds\((\w+)\.(\w+)\.fromPartial\(\{slotId:e,targeting:t\}\)\)\)'
+    r'\.adPackage\[e\];return i\?i\.ads\.at\(0\):void\(0,(\w+)\.Cp\)\(Error\(`\$\{e\} slot is not defined`\)\)\}'
+)
+
+# --------------------------------------------------------------- anchors (1.3.x)
+# Consumer side only; the ads core itself is a native module in 1.3.x.
+
+# dwp-now-playing-bar.js: stream ads arrive via getSlot(STREAM) (2 call sites) and
+# subscribeToSlot(STREAM). Both deliver into the same setter `i`.
+AD113_STREAM_GETSLOT = (
+    r'await (\w+)\.adsCoreConnector\.getSlot\((\w+)\.kN\.STREAM_SLOT_ID\);await (\w)\(\w+\?\.availableAds\?\?\[\]\)'
+)
+AD113_STREAM_SUBSCRIBE = (
+    r'(\w)=(\w+)\.adsCoreConnector\.subscribeToSlot\((\w+)\.kN\.STREAM_SLOT_ID,\(\{adSlotEvent:(\w)\}\)=>\{.*?\}\);'
+)
+# xpui-routes-playlist.js: playlist preroll is a react-query fetch.
+AD113_PREROLL = r'(\w+)\.adsCoreConnector\.fetchSlot\((\w+)\.kN\.PREROLL_SLOT_ID,\{context:(\w)\}\)'
+# home-ads-container.js: HPTO/home banner store is destructured from a native module.
+AD113_HOMEAD_STORE = (
+    r'let\{fetchAndSetHomeAd:(\w),setHomeAd:(\w),homeAd:(\w),previewHomeAd:(\w),setPreviewHomeAd:(\w)\}=\(0,\w+\.b\)\(\)'
+)
+
+MARKER = "// Patched by SpotX Studio"
+
+
+def build_rc_replace(m: re.Match) -> str:
+    """Replacement for the overrides fetch: merge our map, keep a fallback."""
+    mod = m.group(3)
+    head = m.group(0)[: m.group(0).rfind("return ")]
+    return (
+        head
+        + "let __o=Object.assign({},n),__sx=globalThis.__spotx_rc;"
+        + "if(__sx)for(let k of Object.keys(__sx))n[k]=__sx[k];"
+        + "try{return " + mod + ".Vk.fromJSON(n)}catch(e){console.warn(e);"
+        + "return " + mod + ".Vk.fromJSON(__o)}}"
+    )
+
+
+def _sub(pat: str, repl, text: str) -> tuple[str, int]:
+    """IGNORECASE, all occurrences. `repl` may be a string with `$N` or a callable."""
+    if callable(repl):
+        return re.subn(pat, repl, text, flags=re.IGNORECASE)
+    py_repl = re.sub(r"\$(\d+)", r"\\\\\\1", repl)
+    return re.subn(pat, py_repl, text, flags=re.IGNORECASE)
+
+
+def build_homead_replace(m: re.Match) -> str:
+    """Home-ad store -> no-op functions and undefined ad, so the banner renders null."""
+    a, b, c, d, e = m.groups()
+    return (
+        "let{fetchAndSetHomeAd:" + a + "=()=>{},setHomeAd:" + b + "=()=>{},homeAd:" + c + "=void 0,"
+        + "previewHomeAd:" + d + "=void 0,setPreviewHomeAd:" + e + "=()=>{}}="
+        + "{fetchAndSetHomeAd:()=>{},setHomeAd:()=>{},homeAd:void 0,previewHomeAd:void 0,setPreviewHomeAd:()=>{}}"
+    )
+
+
+def patch_113(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
+    """1.3.x: code-split UI. Patch the JS consumer side of every ad slot read."""
+    if not opts.get("no_ads"):
+        return
+    plan = {
+        "dwp-now-playing-bar.js": [
+            (AD113_STREAM_GETSLOT, lambda m: m.group(3) + "([])", 2, "ads/stream getSlot"),
+            (AD113_STREAM_SUBSCRIBE, lambda m: m.group(1) + "={unsubscribe(){}};", 1, "ads/stream subscribe"),
+        ],
+        "xpui-routes-playlist.js": [
+            (AD113_PREROLL, lambda m: "Promise.resolve({})", 1, "ads/preroll"),
+        ],
+        "home-ads-container.js": [
+            (AD113_HOMEAD_STORE, build_homead_replace, 1, "ads/home banner"),
+        ],
+    }
+    for name, rules in plan.items():
+        if name not in files:
+            log.append(f"missing chunk: {name}")
+            continue
+        s = files[name].decode("utf-8", "replace")
+        for pat, repl, expect, label in rules:
+            s, n = _sub(pat, repl, s)
+            if n != expect:
+                log.append(f"{label}: {n} hit (expected {expect})")
+        files[name] = s.encode("utf-8")
+
+
+def apply_all(opts: dict, log: list[str], spotify_exe_version: str | None) -> dict:
+    """Full apply from the clean backup, using our own patch set."""
+    spa_path = xpui_spa_path()
+    if not spa_path.exists():
+        raise RuntimeError(f"xpui.spa not found: {spa_path}")
+    spa.ensure_backup(spa_path)
+    spa.restore_from_backup(spa_path)
+    tmp = spa_path.with_suffix(".spa.tmp")
+    with zipfile.ZipFile(spa_path) as src, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as dst:
+        files = {n: src.read(n) for n in src.namelist()}
+        is_split = "xpui.js" not in files
+
+        if is_split:
+            patch_113(files, opts, log)
+            # Marker lives in the runtime entry so is_patched() keeps working.
+            entry = "xpui-snapshot.js" if "xpui-snapshot.js" in files else None
+            if entry:
+                files[entry] = files[entry].rstrip(b"\n") + b"\n" + MARKER.encode() + b"\n"
+        else:
+            xpui = files["xpui.js"].decode("utf-8", "replace")
+            idx = files["index.html"].decode("utf-8", "replace")
+            # 1. Ads: neutralise getAd.
+            if opts.get("no_ads"):
+                xpui, n = _sub(ADS_GETAD_ANCHOR, r"async getAd(e,t){return Promise.resolve(void 0)}", xpui)
+                if n == 0:
+                    log.append("no match: no-ads")
+            # 2. Remote config: merge our values after server values (before fromJSON).
+            rc = dict(opts.get("rc") or {})
+            if rc:
+                xpui, n = _sub(RC_FETCH_ANCHOR, build_rc_replace, xpui)
+                if n == 0:
+                    log.append("no match: rc-override-merge")
+                # 3. Seed globalThis.__spotx_rc via an injected script (runs before xpui.js).
+                rc_json = json.dumps(rc, separators=(",", ":"))
+                files["spotx-studio/overrides.js"] = ("globalThis.__spotx_rc=" + rc_json + ";").encode("utf-8")
+                tag = '<script src="/spotx-studio/overrides.js"></script>'
+                if tag not in idx:
+                    i = idx.find("<script")
+                    idx = idx[:i] + tag + idx[i:] if i >= 0 else idx
+            xpui += "\n" + MARKER + "\n"
+            files["xpui.js"] = xpui.encode("utf-8")
+            files["index.html"] = idx.encode("utf-8")
+        for name, body in files.items():
+            dst.writestr(name, body)
+    tmp.replace(spa_path)
+    return {"ok": True, "warnings": log}
+
+
+def detect_layout(files: dict[str, bytes]) -> str:
+    """"split" (1.3.x, chunked) or "bundle" (1.2.x, single xpui.js)."""
+    return "split" if "xpui.js" not in files else "bundle"

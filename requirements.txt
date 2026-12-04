@@ -1,1 +1,1 @@
-requests>=2.31
+# SpotX Studio has no third-party dependencies (stdlib only).

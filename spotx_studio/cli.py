@@ -7,10 +7,9 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from . import apply as A
-from . import patches as P
+from . import own
 from . import spa
-from .common import spotify_version, version_tuple, xpui_spa_path
+from .common import spotify_version, xpui_spa_path
 
 STATE_FILE = Path.home() / ".spotx-studio.json"
 
@@ -37,42 +36,14 @@ def _ask(label: str, current: bool) -> bool:
         print("    y/n saja.")
 
 
-def _ask_str(label: str, current: str) -> str:
-    """Text prompt; '-' clears, empty keeps. Rejects y/n/angka as accidental booleans."""
-    while True:
-        ans = input(f"  {label} [{current or 'kosong'}] ('-' = hapus) ").strip()
-        if ans == "-":
-            return ""
-        if ans == "":
-            return current
-        if ans.lower() in ("y", "n", "yes", "no"):
-            print("    ini teks (URL/ID), bukan y/n. '-' untuk hapus.")
-            continue
-        return ans
-
-
 def _ask_num(label: str, current: int) -> int:
     while True:
-        ans = input(f"  {label} MB [{current}] ").strip()
+        ans = input(f"  {label} [{current}] ").strip().lower()
         if ans == "":
             return current
         if ans.isdigit():
             return int(ans)
         print("    angka saja.")
-
-
-def _ask_choice(label: str, options: list[str], current: str) -> str:
-    print(f"  {label}:")
-    for i, o in enumerate(options, 1):
-        mark = "*" if o == current else " "
-        print(f"    {mark} {i:2d}. {o}")
-    while True:
-        ans = input(f"    pilih nomor [{'kosong' if not current else 'enter = keep'}] ").strip()
-        if ans == "":
-            return current
-        if ans.isdigit() and 1 <= int(ans) <= len(options):
-            return options[int(ans) - 1]
-        print("    nomor di list saja.")
 
 
 def load_state() -> dict:
@@ -86,47 +57,60 @@ def save_state(state: dict) -> None:
     STATE_FILE.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+def _read_layout_files() -> dict:
+    """Entry names of the live xpui.spa, for layout detection."""
+    with spa.open_spa(xpui_spa_path()) as zf:
+        return dict.fromkeys(zf.namelist())
+
+
 def _status() -> None:
     spa_path = xpui_spa_path()
     ver = spotify_version()
-    print(f"  Spotify  : {'TIDAK DITEMUKAN' if not ver else ver}   ({'PATCHED' if spa.is_patched(spa_path) else 'ORI'})")
+    patched = "PATCHED" if spa.is_patched(spa_path) else "ORI"
+    layout = own.detect_layout(_read_layout_files())
+    print(f"  Spotify  : {'TIDAK DITEMUKAN' if not ver else ver}   ({patched}, layout {layout})")
     print(f"  xpui.spa : {spa_path}")
-    print(f"  backup   : {'xpui.bak ADA' if spa.has_backup(spa_path) else 'BELUM ada (dibuat otomatis saat apply)'}")
+    bak = "xpui.bak ADA" if spa.has_backup(spa_path) else "BELUM ada (dibuat otomatis saat apply)"
+    print(f"  backup   : {bak}")
 
 
-def wizard(prev: dict) -> dict:
+def wizard(prev: dict, layout: str) -> dict:
     o: dict = {}
-    print("\n  === TWEAK: PENGATURAN UMUM ===")
-    o["premium"] = _ask("Akun Premium? (y = skip patch iklan)", prev.get("premium", False))
-    if not o["premium"]:
-        o["cache_limit"] = _ask_num("Batas cache (MB, 0 = default)", int(prev.get("cache_limit", 0) or 0))
-    else:
-        o["cache_limit"] = 0
-    print("\n  === TWEAK: TAMPILAN ===")
-    o["exp_spotify"] = _ask("Eksperimen: hanya yang Spotify-set (y) atau penuh (n)?", prev.get("exp_spotify", False))
-    o["topsearchbar"] = _ask("Search bar di atas (GlobalNavBar)?", prev.get("topsearchbar", False))
-    o["new_theme"] = _ask("Theme baru (RightSidebar + NavAlt)?", prev.get("new_theme", True))
-    o["rightsidebar_off"] = _ask("Matikan RightSidebar?", prev.get("rightsidebar_off", False))
-    o["rightsidebarcolor"] = _ask("Warna RightSidebar mengikuti artwork?", prev.get("rightsidebarcolor", False))
-    o["homesub_off"] = _ask("Matikan subfeed Home (HomeSubfeeds)?", prev.get("homesub_off", False))
-    o["podcasts_off"] = _ask("Matikan podcast di Home/sidebar?", prev.get("podcasts_off", False))
-    o["adsections_off"] = _ask("Matikan section iklan Home?", prev.get("adsections_off", False))
-    o["canvashome_off"] = _ask("Matikan canvas Home?", prev.get("canvashome_off", False))
-    print("\n  === TWEAK: LIRIK & PLAYER ===")
-    o["lyrics_block"] = _ask("Blokir lirik upsell (dipaksa versi gratis)?", prev.get("lyrics_block", False))
-    lyrics_themes = ["", "default", "red", "orange", "yellow", "spotify", "blue", "purple", "strawberry", "pumpkin", "sandbar", "radium", "oceano", "royal", "github", "discord", "drot", "forest", "fresh", "zing", "pinkle", "krux", "blueberry", "postlight", "relish", "turquoise", "lavender"]
-    print("    (pilih warna lirik, nomor 1 = tetap / tanpa tema)")
-    o["lyrics_stat"] = _ask_choice("Warna lirik (themes dari SpotX)", lyrics_themes, prev.get("lyrics_stat", ""))
-    o["devtools"] = _ask("Buka DevTools (F12) di Spotify?", prev.get("devtools", False))
-    o["plus"] = _ask("Tampilkan tombol Plus (tab bar)?", prev.get("plus", False))
-    o["funnyprogressBar"] = _ask("Progress bar lucu (HeBringsNpb)?", prev.get("funnyprogressBar", False))
-    o["newFullscreenMode"] = _ask("Mode fullscreen baru (ImprovedCinemaMode)?", prev.get("newFullscreenMode", False))
-    print("\n  === TWEAK: LAIN-LAIN ===")
-    o["hide_col_icon_off"] = _ask("Sembunyikan ikon Collaborators di playlist?", prev.get("hide_col_icon_off", False))
-    o["sendversion_off"] = _ask("Jangan kirim versi (checkVersion.js off)?", prev.get("sendversion_off", False))
-    o["ru"] = _ask("Mode RU (offrujs)?", prev.get("ru", False))
-    o["goofy_url"] = _ask_str("URL Goofy history (kosong = off)", prev.get("goofy_url", ""))
-    o["goofy_id"] = _ask_str("ID Goofy (kosong = off)", prev.get("goofy_id", ""))
+    print("\n  === PENGATURAN UMUM ===")
+    o["no_ads"] = _ask("Tanpa iklan?", prev.get("no_ads", True))
+    o["cache_size_mb"] = _ask_num(
+        "Batas cache (MB, 0 = biarkan default Spotify)", int(prev.get("cache_size_mb", 0) or 0)
+    )
+    o["rc"] = {}
+
+    if layout == "split":
+        # 1.3.x: the remote-config registry is a native module, presets do not apply.
+        print("\n  === FITUR TERSEMBUNYI (remote-config presets) ===")
+        print("    Spotify 1.3.x: registry remote-config sudah pindah ke modul native.")
+        print("    Preset fitur tersembunyi hanya berlaku untuk 1.2.x, dilewati.")
+        print("\n  --- Ringkasan ---")
+        print(f"    no_ads = {o['no_ads']}")
+        print(f"    cache_size_mb = {o['cache_size_mb']}")
+        return o
+
+    print("\n  === FITUR TERSEMBUNYI (remote-config presets) ===")
+    print("    (nilai dipaksa menang atas server Spotify)")
+    rc: dict = {}
+    prev_rc = prev.get("rc") or {}
+    for name, default in own.RC_PRESETS.items():
+        rc[name] = _ask(name, bool(prev_rc.get(name, default)))
+    debug = "enableDebugTools"
+    rc[debug] = _ask(debug + "  (OFF = disarankan)", bool(prev_rc.get(debug, False)))
+    rc[own.RC_LYRICS_ENUM] = own.RC_LYRICS_NPV
+    o["rc"] = rc
+
+    print("\n  --- Ringkasan ---")
+    for k, v in o.items():
+        if k == "rc":
+            on = [n for n, val in v.items() if val not in (False, "", None)]
+            print(f"    rc aktif ({len(on)}): {', '.join(on)}")
+        elif v not in (False, 0, "", None):
+            print(f"    {k} = {v}")
     return o
 
 
@@ -152,27 +136,21 @@ def main() -> int:
         spa.restore_from_backup(xpui_spa_path())
         print("  Selesai. Spotify sudah ORI (dari xpui.bak).")
         return 0
-    o = wizard(prev)
-    print("\n  --- Ringkasan ---")
-    for k, v in o.items():
-        if v not in (False, 0, "", None):
-            if k == "cache_limit" and not o["premium"]:
-                print(f"    {k} = {v}")
-            elif k != "cache_limit":
-                print(f"    {k} = {v}")
+    o = wizard(prev, own.detect_layout(_read_layout_files()))
     print("\n  Spotify HARUS tertutup. Tutup dulu, lalu tekan Enter...")
     input()
     log: list[str] = []
     try:
-        A.apply_all(o, log, ver)
-    except A.ApplyError as e:
+        res = own.apply_all(o, log, ver)
+    except Exception as e:  # noqa: BLE001 - user-facing message
         print(f"  GAGAL: {e}")
         return 1
     save_state(o)
     print("  Apply selesai.")
-    if log:
-        print(f"  {len(log)} patch tidak cocok (dilewati):")
-        for w in log:
+    ws = res.get("warnings") or log
+    if ws:
+        print(f"  {len(ws)} patch tidak cocok (dilewati):")
+        for w in ws:
             print(f"    - {w}")
     return 0
 

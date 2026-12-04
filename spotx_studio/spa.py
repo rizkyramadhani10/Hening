@@ -48,12 +48,13 @@ def write_spa_atomically(path: Path, edits: dict[str, str | None]) -> None:
 
 
 def detect_original(spa: Path) -> bool:
-    """True if xpui.js has no SpotX / Studio marker."""
+    """True if the runtime entry (xpui.js or, in 1.3.x, xpui-snapshot.js) has no marker."""
     with open_spa(spa) as zf:
-        js = read_entry(zf, "xpui.js")
-    if js is None:
-        return False
-    return "Patched by SpotX" not in js and MARKER not in js
+        for name in ("xpui.js", "xpui-snapshot.js"):
+            js = read_entry(zf, name)
+            if js is not None and ("Patched by SpotX" not in js and MARKER not in js):
+                return True
+    return False
 
 
 def is_patched(spa: Path) -> bool:

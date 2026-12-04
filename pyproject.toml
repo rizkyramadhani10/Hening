@@ -5,11 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "spotx-studio"
 version = "0.1.0"
-description = "Interactive CLI wizard to customize Spotify desktop (Windows) using SpotX patches"
+description = "Interactive CLI wizard to customize Spotify desktop (Windows) with its own patch engine (no SpotX patches.json)"
 requires-python = ">=3.10"
-dependencies = [
-    "requests>=2.31",
-]
+dependencies = []
 
 [project.scripts]
 spotx-studio = "spotx_studio.cli:main"

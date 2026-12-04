@@ -1,17 +1,10 @@
-"""Shared constants and helpers: SpotX upstream paths, local Spotify paths, fetch."""
+"""Shared constants and helpers: local Spotify paths, version probe."""
 
 from __future__ import annotations
 
 import ctypes
-import json
 import os
 from pathlib import Path
-
-UPSTREAM_RAW = "https://raw.githubusercontent.com/SpotX-Official/SpotX/main"
-UPSTREAM_MIRROR = "https://spotx-official.github.io/SpotX/"
-UPSTREAM_API = "https://api.github.com/repos/SpotX-Official/SpotX/contents/"
-
-UA = {"User-Agent": "spotx-studio/0.1"}
 
 
 def appdata() -> Path:
@@ -52,18 +45,6 @@ def spotify_version() -> str | None:
         return None
     except Exception:
         return None
-
-
-def fetch_text(url: str, timeout: int = 30) -> str:
-    import requests
-
-    r = requests.get(url, timeout=timeout, headers=UA)
-    r.raise_for_status()
-    return r.text
-
-
-def fetch_json(url: str, timeout: int = 30) -> dict:
-    return json.loads(fetch_text(url, timeout))
 
 
 def version_tuple(v: str) -> tuple[int, ...]:
