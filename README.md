@@ -73,11 +73,15 @@ Inti iklan ada di modul native, jadi yang dipatch adalah titik konsumennya di Ja
 
 Spotify 1.3.x memperbarui dirinya dari dalam proses: `Spotify.dll` memanggil `spclient.wg.spotify.com/desktop-update/v2/update` lalu menimpa biner di `%APPDATA%\Spotify`. Tidak ada task terjadwal. Jejaknya adalah file `.bak` di folder itu.
 
-Hening mematikannya tanpa admin dengan cara yang sama seperti SpotX: yang dikunci bukan biner Spotify, melainkan folder staging unduhan, yaitu `%LOCALAPPDATA%\Spotify\Update`. Updater menyiapkan file baru di folder itu sebelum mengganti biner, jadi deny `W,D` di folder tersebut membuat update gagal di tahap awal, sebelum satu pun file Spotify tersentuh. Folder dibuat kalau belum ada, lalu dikunci lewat `icacls`.
+Hening mematikannya tanpa admin dengan tiga patch biner yang harus dipasang bersama:
 
-Kenapa bukan ACL di file biner: mengunci `Spotify.exe` dengan deny `W` atau `D` membuat Windows menolak membukanya (`Windows cannot access the specified device, path, or file`) karena loader meminta hak yang sama. Spotify lalu tidak bisa dibuka sama sekali. Folder staging tidak pernah dibuka oleh loader, jadi aman.
+1. **Signature Authenticode dibuang** dari `Spotify.dll`, `Spotify.exe`, dan `chrome_elf.dll`. Caranya `DataDirectory[4]` (Security) di optional header PE dinolkan. Spotify memanggil `WinVerifyTrust` pada ketiga file saat start; kalau signature masih ada tapi isi sudah berubah, verifikasi gagal dan proses keluar dengan `0x80000003` (`STATUS_BREAKPOINT`). Ini alasan patch satu byte pun sudah cukup membuat Spotify tidak bisa dibuka.
+2. **Fungsi verifikasi di `Spotify.dll` di-stub** jadi `mov eax,1; ret`. Fungsi ditemukan lewat anchor string `Check failed: sep_pos != std::wstring::npos.` lalu satu instruksi `lea` yang menunjuk string itu; batas fungsi diambil dari `.pdata` (`RUNTIME_FUNCTION`), bukan tebakan prolog.
+3. **Endpoint update diubah** dari `/v2/update` ke `/v7/update` (satu byte, panjang sama). v2 melayani update, v7 dijawab 404 oleh server Spotify, jadi unduhan tidak pernah terjadi.
 
-`hening update --on` (atau tombol di GUI) menghapus ACE-nya lagi. Login, streaming, dan setelan tidak pernah tersentuh.
+`hening update --on` (atau tombol di GUI) menulis ulang byte asli dari cache di `%LOCALAPPDATA%\Hening\bin`. Login, streaming, dan setelan tidak pernah tersentuh.
+
+Kalau Spotify diperbarui (auto-update dinyalakan lagi), versi barunya belum tentu cocok dengan offset patch ini; `hening update --block` akan melaporkan lapis mana yang dilewati karena anchor tidak ditemukan.
 
 ## Cadangan dan pemulihan
 
@@ -91,5 +95,5 @@ Windows, Python 3.10+ (stdlib saja), Spotify Desktop dari spotify.com (bukan Mic
 
 - 1.3.12.2781: live-apply, iklan hilang, dikonfirmasi pemilik mesin.
 - 1.2.94.583: apply pada salinan bundle (E2E), bukan live.
-- Auto-update: kunci folder staging diuji pada folder nyata. `block` menolak tulis dan rename di dalamnya, `unblock` membukanya kembali. Spotify tetap bisa dibuka (7 proses) dengan kunci aktif. Deny pada file biner sengaja ditinggalkan karena memblokir `CreateProcess`.
+- Auto-update: tiga lapis patch diuji di binari live 1.3.12.2781. Dengan `block` aktif: Spotify jalan 7 proses, window "Spotify" muncul, `v2` 0x dan `v7` 1x di `Spotify.dll`, ketiga biner tanpa signature. `unblock` mengembalikan byte asli dari cache dan status kembali "AKTIF". Versi lain: lapis yang anchor-nya tidak ditemukan dilaporkan dan dilewati, tidak memaksa.
 - GUI: dibangun, seluruh tombol punya aksi, status berubah dua arah tanpa error.

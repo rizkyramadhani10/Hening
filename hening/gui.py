@@ -316,7 +316,7 @@ class App(tk.Tk):
 
             def job():
                 done = update.unblock()
-                self.say("Auto-update dinyalakan lagi. Folder staging dibuka: " + (", ".join(done) or "tidak ada"))
+                self.say("Auto-update dinyalakan lagi. Biner asli dipulihkan: " + (", ".join(done) or "tidak ada"))
 
             self.run_bg(job, "Menyalakan auto-update...")
             return
@@ -331,7 +331,7 @@ class App(tk.Tk):
 
         def job():
             done = update.block()
-            self.say("Auto-update dimatikan. Folder staging dikunci: " + (", ".join(done) or "tidak ada"))
+            self.say("Auto-update dimatikan. Patch biner dipasang: " + (", ".join(done) or "tidak ada"))
             self.say("Untuk update manual: nyalakan lagi, update Spotify, lalu patch ulang.")
 
         self.run_bg(job, "Mengunci versi...")
