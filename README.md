@@ -1,69 +1,90 @@
-# SpotX Studio
+# Hening
 
-Wizard CLI interaktif untuk mem-patch Spotify Desktop (Windows) dengan **mesin patch sendiri** (reverse-engineered dari bundle `xpui.spa`). Tidak ada unduhan `patches.json`, tidak ada dependensi pihak ketiga, semua offline.
+Membuat Spotify Desktop (Windows) sunyi: iklan hilang, versi tidak berubah sendiri di belakang layar. Mesin patch sendiri, hasil reverse-engineering bundle `xpui.spa`. Tanpa `patches.json` pihak lain, tanpa dependensi, semuanya offline.
 
-Dua layout yang didukung, dideteksi otomatis saat apply:
+Ada dua cara pakai: **jendela (GUI) untuk orang awam**, dan **CLI** untuk yang suka terminal.
+
+## Cara pakai untuk orang awam
+
+```bash
+pip install -e .
+hening gui
+```
+
+Jendela Hening menampilkan empat fakta dan satu tombol untuk tiap tindakan:
+
+| Yang terlihat | Artinya |
+|---|---|
+| Spotify terpasang | versi yang ada di komputer ini |
+| Versi terbaru | versi terbaru di internet (setelah tombol periksa) |
+| Status iklan | sudah dihilangkan atau masih muncul |
+| Auto-update | aktif (Spotify bisa update sendiri) atau dimatikan |
+
+Tombol:
+
+1. **Hilangkan iklan sekarang**: menutup Spotify, mengubah file, selesai.
+2. **Matikan auto-update Spotify**: mengunci file supaya Spotify tidak bisa memperbarui dirinya. Bisa dinyalakan lagi kapan saja.
+3. **Kembalikan ke Spotify asli**: memulihkan dari cadangan otomatis.
+4. **Periksa versi terbaru di internet**: membandingkan versi terpasang dengan server.
+5. **Buka folder Spotify**: membuka lokasi file di Explorer.
+
+Tidak ada unggahan. Tidak perlu hak administrator.
+
+## CLI
+
+```bash
+hening              # wizard interaktif (apply / restore / auto-update)
+hening status       # versi, layout, status patch, ada-tidaknya cadangan
+hening versions     # versi terpasang vs terbaru (tambah --remote untuk tanya server)
+hening update       # status auto-update
+hening update --on  # nyalakan auto-update lagi
+hening restore      # pulihkan Spotify asli
+```
+
+Menu `1` di wizard memakai jawaban tersimpan di `~/.hening.json` (Enter = pakai pilihan lama).
+
+## Yang dipatch
+
+Dua layout dideteksi otomatis saat apply:
 
 | Layout | Versi | Bentuk bundle |
 |---|---|---|
 | bundle | 1.2.x (divalidasi di 1.2.94.583) | satu `xpui.js` |
 | split | 1.3.x (divalidasi di 1.3.12.2781) | ~198 chunk `dwp-*` + `xpui-snapshot.js` |
 
-## Install
+### Layout split (1.3.x)
 
-```bash
-pip install -e .
-spotx-studio
-```
+Inti iklan ada di modul native, jadi yang dipatch adalah titik konsumennya di JavaScript:
 
-Butuh: Windows, Python 3.10+ (stdlib saja), Spotify Desktop **dari spotify.com** (bukan Microsoft Store).
+| Permukaan | File | Tindakan |
+|---|---|---|
+| Now-playing bar | `dwp-now-playing-bar.js` | `getSlot` mengembalikan kosong (2 tempat), `subscribeToSlot` jadi stub |
+| Halaman playlist | `xpui-routes-playlist.js` | `fetchSlot(PREROLL)` tidak dipanggil |
+| Beranda | `home-ads-container.js` | `setHomeAd` tidak menyimpan apa pun |
 
-## Alur
+`1052.js` (video playlist bersponsor) sengaja dibiarkan; bisa ditambahkan nanti.
 
-1. Jalankan `spotx-studio`, pilih `1` (Apply).
-2. Jawab pertanyaan wizard (enter = keep pilihan sebelumnya, tersimpan di `~/.spotx-studio.json`).
-3. Tutup Spotify, tekan Enter → apply → buka Spotify.
+### Layout bundle (1.2.x)
 
-Menu `2` = restore ke ORI (dari `xpui.bak`).
+`getAd` dinetralkan, lalu remote-config preset digabung menang atas nilai server lewat `hening/overrides.js`.
 
-## Yang dipatch
+## Auto-update
 
-### Tanpa iklan
+Spotify 1.3.x memperbarui dirinya dari dalam proses: `Spotify.dll` memanggil `spclient.wg.spotify.com/desktop-update/v2/update` lalu menimpa biner di `%APPDATA%\Spotify`. Tidak ada task terjadwal dan tidak ada folder `Update`. Jejaknya adalah file `.bak` di folder itu.
 
-- **1.3.x (split)**: inti iklan (`adsCoreConnector`, modul 82763) dan store home-ad (modul 90934) sudah jadi modul native (C++), tidak ada definisinya di JS. Patch dipasang di sisi konsumen JS, satu per permukaan iklan:
-  - `dwp-now-playing-bar.js`: 2x `getSlot(STREAM_SLOT_ID)` dipotong jadi `i([])` dan `subscribeToSlot(STREAM_SLOT_ID)` diganti stub `{unsubscribe(){}}` (iklan audio antar lagu).
-  - `xpui-routes-playlist.js`: `fetchSlot(PREROLL_SLOT_ID)` jadi `Promise.resolve({})` (preroll playlist).
-  - `home-ads-container.js`: store `fetchAndSetHomeAd/homeAd` diganti no-op dan `undefined`, jadi banner HPTO render `null`.
-- **1.2.x (bundle)**: `adsCoreConnector.getAd` di `xpui.js` dibuat selalu `return Promise.resolve(void 0)`. Semua pemanggil sudah menangani `undefined` (`"No ad available for slot"`), jadi tidak ada iklan audio/display yang pernah di-load.
+Hening mematikannya tanpa admin: memberi ACE deny `W,D` pada `Spotify.exe`, `Spotify.dll`, `SpotifyLauncher.exe`, `libcef.dll`, `chrome_elf.dll` lewat `icacls`. Updater gagal menimpa; streaming, login, dan setelan tidak tersentuh. `hening update --on` (atau tombol di GUI) menghapus ACE-nya lagi.
 
-### Fitur tersembunyi (remote-config) — hanya 1.2.x
+## Cadangan dan pemulihan
 
-Di fungsi fetch overrides (`cA`), map `globalThis.__spotx_rc` di-merge **setelah** nilai server, sebelum `Vk.fromJSON`. `fromJSON` dibungkus try/catch dengan fallback ke objek server-only, jadi key yang tidak dikenal di versi lain tidak pernah mengosongkan config.
+Saat apply pertama, `xpui.spa` asli disalin ke `xpui.bak`. Setiap apply selalu dimulai dari `xpui.bak`, jadi hasilnya tidak menumpuk. Kalau Spotify memperbarui layout-nya, hapus `xpui.bak` lama lalu apply ulang.
 
-Seed overrides: entry baru `spotx-studio/overrides.js` di dalam `.spa`, di-load lewat `<script>` yang disisipkan sebelum script pertama `index.html` (berjalan sebelum `xpui.js`).
+## Syarat
 
-Di 1.3.x registry remote-config juga sudah pindah ke modul native, dan chunk UI utama tidak lagi membacanya per nama; wizard melewati preset di layout split.
+Windows, Python 3.10+ (stdlib saja), Spotify Desktop dari spotify.com (bukan Microsoft Store).
 
-| Opsi lain | Cara |
-|---|---|
-| Batas cache | Belum ada patch (0 = default Spotify). |
+## Status uji
 
-Setiap apply **selalu dimulai dari backup asli** (`Apps/xpui.bak`), jadi mematikan tweak benar-benar menghapusnya. Anchor yang tidak cocok dilewati dan dilaporkan, bukan error.
-
-## Preset remote-config 1.2.x (semua terverifikasi ada di registry 1.2.94.583)
-
-`hideUpgradeCTA`, `disablePremiumOnlyModal`, `enableSleepTimer`, `enablePeekNpv`, `enableFullscreenMode`, `enableFullscreenLibrary`, `enableNewRecentsPage`, `enableListeningStatsModal`, `enableTasteProfilePage`, `enableAlbumSortByReleaseDate`, `enableYlxReverseSorting`, `enableYlxGroupByLabels`, `enableYlxMultiSelect`, `enableTracklistColumnsSorting`, `enableKeyNotationToggle`, `enableCamelotKeyBadge`, `enableExclusiveModeSetting`, `enableTrackChangeNotificationsToggle`, `enableShareActionBarButton` (ON); `enableLyricsUpsell`, `enableInAppMessaging`, `enableHpto` (OFF). Enum `enableLyricsVariationsInNPV=ALWAYS_VISIBLE`. `enableDebugTools` opsional, default OFF.
-
-## Struktur
-
-- `spotx_studio/own.py` — mesin patch: deteksi layout, anchor regex per layout, builder merge remote-config, `apply_all`
-- `spotx_studio/spa.py` — baca/tulis `xpui.spa` atomik, backup/restore, deteksi marker (`xpui.js` atau `xpui-snapshot.js`)
-- `spotx_studio/common.py` — path Spotify, baca versi `Spotify.exe` via Win32 version API
-- `spotx_studio/cli.py` — wizard interaktif, state `~/.spotx-studio.json`
-
-## Catatan
-
-- Anchor diturunkan dari Spotify 1.2.94.583 (bundle) dan 1.3.12.2781 (split). Regex ditulis longgar (nama variabel minifier bebas), tapi perubahan bentuk kode di versi baru bisa membuatnya tidak cocok; apply tetap aman karena berbasis backup ORI.
-- `xpui.bak` dibuat dari versi yang terpasang saat apply pertama. Setelah Spotify besar-besaran berganti layout (mis. 1.2 ke 1.3), hapus `xpui.bak` lama dulu, kalau tidak apply akan menyalin versi lama ke atas yang baru.
-- Spotify auto-update menimpa `xpui.spa`, jalankan ulang `spotx-studio` setelah update.
-- Backup `xpui.bak` berisi ORI; jangan dihapus kalau mau restore.
+- 1.3.12.2781: live-apply, iklan hilang, dikonfirmasi pemilik mesin.
+- 1.2.94.583: apply pada salinan bundle (E2E), bukan live.
+- Auto-update: siklus kunci/buka diuji pada file nyata; tulis dan rename ke biner terkunci ditolak.
+- GUI: dibangun, seluruh tombol punya aksi, status berubah dua arah tanpa error.

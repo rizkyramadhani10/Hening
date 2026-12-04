@@ -1,4 +1,4 @@
-"""Interactive CLI wizard for SpotX Studio: pick tweaks, apply, restore."""
+"""Interactive CLI wizard for Hening: pick tweaks, apply, restore."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from . import own
 from . import spa
 from .common import spotify_version, xpui_spa_path
 
-STATE_FILE = Path.home() / ".spotx-studio.json"
+STATE_FILE = Path.home() / ".hening.json"
 
 
 def _print_logo() -> None:
@@ -114,27 +114,89 @@ def wizard(prev: dict, layout: str) -> dict:
     return o
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    ap = argparse.ArgumentParser(prog="hening", description="Hening: Spotify desktop tanpa iklan (Windows)")
+    ap.add_argument(
+        "cmd",
+        nargs="?",
+        default="wizard",
+        choices=["wizard", "gui", "status", "versions", "update", "restore"],
+        help="wizard (default) | gui | status | versions | update | restore",
+    )
+    ap.add_argument("--remote", action="store_true", help="untuk 'versions': tanya server")
+    ap.add_argument("--on", action="store_true", help="untuk 'update': nyalakan auto-update lagi")
+    ns = ap.parse_args(argv)
+
+    if ns.cmd == "gui":
+        from . import gui
+
+        return gui.main()
+    if ns.cmd == "versions":
+        from . import versions
+
+        ap2 = ["versions"]
+        if ns.remote:
+            ap2.append("--remote")
+        import sys as _s
+
+        old = _s.argv
+        _s.argv = ap2
+        try:
+            return versions.main()
+        finally:
+            _s.argv = old
+    if ns.cmd == "update":
+        from . import update as upd
+
+        return upd.main(["unblock" if ns.on else "status"])
+
     _print_logo()
     ver = spotify_version()
     if not ver:
         print("  Spotify tidak ditemukan. Install dari spotify.com (bukan Microsoft Store).")
         return 1
-    print(f"  Spotify {ver} | SpotX Studio v{__version__}")
+    print(f"  Spotify {ver} | Hening v{__version__}")
     _status()
+    if ns.cmd == "status":
+        return 0
+    if ns.cmd == "restore":
+        killed = spa.kill_spotify()
+        if killed:
+            print(f"  Spotify ditutup ({killed} proses).")
+        ok = spa.restore_from_backup(xpui_spa_path())
+        print("  Selesai. Spotify sudah ORI (dari xpui.bak)." if ok else "  Tidak ada xpui.bak untuk dipulihkan.")
+        return 0
     prev = load_state()
     print("\n  1. Apply tweaks (wizard)")
     print("  2. Restore ke Spotify ORI (dari backup)")
-    print("  3. Keluar")
+    print("  3. Matikan / nyalakan auto-update")
+    print("  4. Keluar")
     while True:
-        c = input("\n  Pilih [1/2/3, default 1]: ").strip() or "1"
-        if c in ("1", "2", "3"):
+        try:
+            c = input("\n  Pilih [1/2/3/4, default 1]: ").strip() or "1"
+        except EOFError:
+            return 0
+        if c in ("1", "2", "3", "4"):
             break
-    if c == "3":
+    if c == "4":
         return 0
     if c == "2":
         spa.restore_from_backup(xpui_spa_path())
         print("  Selesai. Spotify sudah ORI (dari xpui.bak).")
+        return 0
+    if c == "3":
+        from . import update as upd
+
+        print("\n  1. Matikan auto-update\n  2. Nyalakan lagi\n  3. Cek status")
+        k = input("  Pilih [1/2/3, default 3]: ").strip() or "3"
+        if k == "1":
+            print("  Terkunci:", ", ".join(upd.block()) or "tidak ada")
+        elif k == "2":
+            print("  Dibuka:", ", ".join(upd.unblock()) or "tidak ada")
+        st = upd.status()
+        print("  Auto-update:", "MATI" if st["blocked"] else "AKTIF")
         return 0
     o = wizard(prev, own.detect_layout(_read_layout_files()))
     print("\n  Spotify HARUS tertutup. Tutup dulu, lalu tekan Enter...")

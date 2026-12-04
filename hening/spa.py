@@ -10,7 +10,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-MARKER = "// Patched by SpotX Studio"
+MARKER = "// Patched by Hening"
+LEGACY_MARKERS = ("Patched by SpotX Studio", "Patched by SpotX")
 
 
 def open_spa(path: Path) -> zipfile.ZipFile:
@@ -52,8 +53,8 @@ def detect_original(spa: Path) -> bool:
     with open_spa(spa) as zf:
         for name in ("xpui.js", "xpui-snapshot.js"):
             js = read_entry(zf, name)
-            if js is not None and ("Patched by SpotX" not in js and MARKER not in js):
-                return True
+            if js is not None:
+                return not any(m in js for m in (MARKER,) + LEGACY_MARKERS)
     return False
 
 

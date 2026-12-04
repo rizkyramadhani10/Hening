@@ -1,0 +1,323 @@
+"""GUI Hening untuk orang awam (tkinter, stdlib).
+
+Semua aksi memanggil modul yang sudah diuji: `versions` (cek versi + status),
+`update` (blokir auto-update), `own`/`spa` (patch dan restore). GUI tidak
+menyimpan logika sendiri, jadi tidak ada dua sumber kebenaran.
+
+Desain: terang (aplikasi utilitas, bukan identitas brand gelap), satu aksen
+hijau tua yang menandai status "aman/aktif", radius kecil konsisten, tanpa
+gradien/glow. Tujuannya: orang non-teknis langsung tahu keadaan Spotify-nya
+dan satu tombol untuk tiap aksi.
+"""
+
+from __future__ import annotations
+
+import threading
+import tkinter as tk
+from tkinter import messagebox
+from typing import Any
+
+from . import common, own, spa, update, versions
+
+# Palet: 2 warna inti + 1 aksen. Netral tidak dihitung.
+BG = "#f7f7f5"       # latar kertas, bukan putih murni (mata tidak silau)
+INK = "#1b1b1b"      # teks utama
+MUTED = "#5f5f5a"    # teks sekunder (kontras 5.6:1 di atas BG)
+CARD = "#ffffff"     # panel
+LINE = "#dcdcd6"     # garis pemisah
+ACCENT = "#0f6b4f"   # aksen tunggal: status aman / aksi utama
+WARN = "#8a4b00"     # peringatan (bukan merah terang, tetap terbaca)
+
+FONT = ("Segoe UI", 10)
+FONT_H = ("Segoe UI Semibold", 17)
+FONT_L = ("Segoe UI Semibold", 11)
+FONT_BIG = ("Segoe UI Semibold", 10)
+
+
+class App(tk.Tk):
+    def __init__(self) -> None:
+        super().__init__()
+        self.title("Hening")
+        self.geometry("660x600")
+        self.minsize(600, 560)
+        self.configure(bg=BG)
+        self._busy = False
+        self._build()
+        self.after(80, self.refresh)
+
+    # ---------- layout ----------
+    def _build(self) -> None:
+        pad = 18
+        head = tk.Frame(self, bg=BG)
+        head.pack(fill="x", padx=pad, pady=(pad, 6))
+        tk.Label(head, text="Hening", font=FONT_H, bg=BG, fg=INK).pack(anchor="w")
+        tk.Label(
+            head,
+            text="Membuat Spotify desktop bebas iklan, dan menjaga versinya tetap diam.",
+            font=FONT, bg=BG, fg=MUTED, wraplength=600, justify="left",
+        ).pack(anchor="w", pady=(2, 0))
+
+        # Status: satu panel, tiga baris fakta. Fokus utama layar.
+        card = tk.Frame(self, bg=CARD, highlightbackground=LINE, highlightthickness=1)
+        card.pack(fill="x", padx=pad, pady=(10, 0))
+        inner = tk.Frame(card, bg=CARD)
+        inner.pack(fill="x", padx=14, pady=12)
+
+        self.lbl_state = tk.Label(inner, text="Memeriksa...", font=FONT_L, bg=CARD, fg=MUTED, anchor="w")
+        self.lbl_state.grid(row=0, column=0, columnspan=2, sticky="w")
+
+        self.rows = {}
+        for i, (key, label) in enumerate(
+            (
+                ("installed", "Spotify terpasang"),
+                ("latest", "Versi terbaru"),
+                ("patched", "Status iklan"),
+                ("autoupd", "Auto-update"),
+            ),
+            start=1,
+        ):
+            tk.Label(inner, text=label, font=FONT, bg=CARD, fg=MUTED, anchor="w").grid(
+                row=i, column=0, sticky="w", pady=(8 if i == 1 else 4, 0)
+            )
+            v = tk.Label(inner, text="-", font=FONT_BIG, bg=CARD, fg=INK, anchor="w")
+            v.grid(row=i, column=1, sticky="w", padx=(16, 0), pady=(8 if i == 1 else 4, 0))
+            self.rows[key] = v
+        inner.columnconfigure(1, weight=1)
+
+        # Aksi utama: satu tombol besar, label kerja nyata (bukan "Get Started").
+        acts = tk.Frame(self, bg=BG)
+        acts.pack(fill="x", padx=pad, pady=(14, 0))
+
+        self.btn_patch = self._btn(acts, "Hilangkan iklan sekarang", self.on_patch, primary=True)
+        self.btn_patch.pack(fill="x", ipady=8)
+
+        sub = tk.Frame(acts, bg=BG)
+        sub.pack(fill="x", pady=(8, 0))
+        self.btn_update = self._btn(sub, "", self.on_toggle_update)
+        self.btn_update.pack(side="left", fill="x", expand=True, ipady=5)
+        self.btn_restore = self._btn(sub, "Kembalikan ke Spotify asli", self.on_restore)
+        self.btn_restore.pack(side="left", fill="x", expand=True, padx=(8, 0), ipady=5)
+
+        sub2 = tk.Frame(acts, bg=BG)
+        sub2.pack(fill="x", pady=(8, 0))
+        self.btn_check = self._btn(sub2, "Periksa versi terbaru di internet", self.on_check)
+        self.btn_check.pack(side="left", fill="x", expand=True, ipady=5)
+        self.btn_folder = self._btn(sub2, "Buka folder Spotify", self.on_folder)
+        self.btn_folder.pack(side="left", fill="x", expand=True, padx=(8, 0), ipady=5)
+
+        # Log: keadaan kosong, memuat, dan galat ditangani di sini.
+        tk.Label(self, text="Catatan", font=FONT, bg=BG, fg=MUTED).pack(anchor="w", padx=pad, pady=(14, 4))
+        box = tk.Frame(self, bg=CARD, highlightbackground=LINE, highlightthickness=1)
+        box.pack(fill="both", expand=True, padx=pad, pady=(0, pad))
+        self.log = tk.Text(
+            box, height=7, font=("Consolas", 9), bg=CARD, fg=INK, relief="flat",
+            wrap="word", padx=10, pady=8, insertbackground=INK,
+        )
+        self.log.pack(fill="both", expand=True)
+        self.log.configure(state="disabled")
+
+        tk.Label(
+            self,
+            text="Tutup Spotify sebelum menekan tombol yang mengubah file. Hening tidak mengunggah apa pun.",
+            font=("Segoe UI", 9), bg=BG, fg=MUTED, wraplength=600, justify="left",
+        ).pack(anchor="w", padx=pad, pady=(0, 12))
+
+        self.bind("<F5>", lambda _e: self.refresh())
+        self.bind("<Escape>", lambda _e: self.destroy())
+
+    def _btn(self, parent, text: str, cmd, primary: bool = False) -> tk.Button:
+        kw: dict[str, Any] = dict(
+            text=text, command=cmd, font=FONT_BIG, relief="flat", bd=0,
+            activebackground=ACCENT if primary else "#ececeB",
+            activeforeground="#ffffff" if primary else INK,
+            cursor="hand2", highlightthickness=2, highlightbackground=BG,
+            highlightcolor=ACCENT, padx=10, pady=2, anchor="center",
+        )
+        if primary:
+            kw.update(bg=ACCENT, fg="#ffffff")
+        else:
+            kw.update(bg="#ffffff", fg=INK, highlightbackground=LINE)
+        b = tk.Button(parent, **kw)
+        b.bind("<Return>", lambda _e: b.invoke())
+        b.bind("<space>", lambda _e: b.invoke())
+        return b
+
+    # ---------- util ----------
+    def say(self, msg: str) -> None:
+        self.log.configure(state="normal")
+        self.log.insert("end", msg.rstrip() + "\n")
+        self.log.see("end")
+        self.log.configure(state="disabled")
+
+    def clear_log(self) -> None:
+        self.log.configure(state="normal")
+        self.log.delete("1.0", "end")
+        self.log.configure(state="disabled")
+
+    def set_busy(self, busy: bool, note: str = "") -> None:
+        self._busy = busy
+        state = "disabled" if busy else "normal"
+        for b in (self.btn_patch, self.btn_update, self.btn_restore, self.btn_check, self.btn_folder):
+            b.configure(state=state)
+        if note:
+            self.lbl_state.configure(text=note, fg=MUTED)
+
+    def run_bg(self, fn, note: str) -> None:
+        if self._busy:
+            return
+        self.set_busy(True, note)
+
+        def work():
+            try:
+                fn()
+            except Exception as e:  # galat ditampilkan, bukan crash
+                self.say(f"Gagal: {type(e).__name__}: {e}")
+                messagebox.showerror("Hening", f"Terjadi masalah:\n\n{type(e).__name__}: {e}")
+            finally:
+                self.set_busy(False)
+                try:
+                    self.refresh()
+                except Exception:
+                    pass
+
+        threading.Thread(target=work, daemon=True).start()
+
+    # ---------- status ----------
+    def refresh(self) -> None:
+        try:
+            r = versions.report(check_remote=False)
+        except Exception as e:
+            self.lbl_state.configure(text="Tidak bisa membaca Spotify", fg=WARN)
+            self.say(f"Baca status gagal: {e}")
+            return
+        u = update.status()
+
+        inst = r["installed"] or "tidak terdeteksi"
+        self.rows["installed"].configure(text=inst)
+        if r["latest"]:
+            same = not r["update_available"]
+            self.rows["latest"].configure(
+                text=f"{r['latest']} (kamu paling baru)" if same else f"{r['latest']} (ada versi baru)",
+                fg=INK if same else WARN,
+            )
+        else:
+            self.rows["latest"].configure(text="belum diperiksa", fg=MUTED)
+
+        self.rows["patched"].configure(
+            text="iklan sudah dihilangkan" if r["patched"] else "iklan masih muncul",
+            fg=ACCENT if r["patched"] else WARN,
+        )
+        self.btn_patch.configure(
+            text="Perbarui patch iklan" if r["patched"] else "Hilangkan iklan sekarang"
+        )
+        if not r["backup"] and not r["patched"]:
+            self.btn_restore.configure(state="disabled")
+
+        if u["blocked"]:
+            self.rows["autoupd"].configure(text="dimatikan (versi terkunci)", fg=ACCENT)
+            self.btn_update.configure(text="Nyalakan auto-update lagi")
+        else:
+            self.rows["autoupd"].configure(text="aktif (Spotify bisa update sendiri)", fg=INK)
+            self.btn_update.configure(text="Matikan auto-update Spotify")
+
+        if r["patched"]:
+            self.lbl_state.configure(text="Spotify kamu sudah bersih dari iklan.", fg=ACCENT)
+        else:
+            self.lbl_state.configure(text="Spotify masih memutar iklan.", fg=WARN)
+
+    # ---------- aksi ----------
+    def on_check(self) -> None:
+        self.clear_log()
+        self.say("Menghubungi server versi...")
+
+        def job():
+            r = versions.report(check_remote=True)
+            if r["remote_ok"]:
+                self.say(f"Terbaru di server: {r['latest']}")
+                self.say("Versi kamu sudah paling baru." if not r["update_available"] else "Ada versi lebih baru. Update lewat Spotify, lalu jalankan Hening lagi.")
+            else:
+                self.say(f"Server tidak menjawab: {r['remote_error']}. Data cache dipakai kalau ada.")
+
+        self.run_bg(job, "Memeriksa versi...")
+
+    def on_toggle_update(self) -> None:
+        st = update.status()
+        if st["blocked"]:
+            self.clear_log()
+            def job():
+                done = update.unblock()
+                self.say("Auto-update dinyalakan lagi. File dibuka: " + (", ".join(done) or "tidak ada"))
+            self.run_bg(job, "Menyalakan auto-update...")
+            return
+        if not messagebox.askyesno(
+            "Matikan auto-update?",
+            "Spotify tidak akan bisa memperbarui dirinya sendiri.\n\n"
+            "Akibatnya: iklan tidak kembali setelah update, tapi kamu juga tidak dapat perbaikan versi baru "
+            "sampai menyalakannya lagi.\n\nLanjutkan?",
+        ):
+            return
+        self.clear_log()
+        def job():
+            done = update.block()
+            self.say("Auto-update dimatikan. File dikunci: " + (", ".join(done) or "tidak ada"))
+            self.say("Untuk update manual: nyalakan lagi, update Spotify, lalu patch ulang.")
+        self.run_bg(job, "Mengunci versi...")
+
+    def on_patch(self) -> None:
+        if not messagebox.askyesno(
+            "Hilangkan iklan?",
+            "Spotify akan ditutup sebentar, file-nya diubah, lalu kamu buka lagi sendiri.\n\n"
+            "Cadangan versi asli dibuat otomatis, jadi selalu bisa dikembalikan.\n\nLanjutkan?",
+        ):
+            return
+        self.clear_log()
+
+        def job():
+            killed = spa.kill_spotify()
+            if killed:
+                self.say(f"Spotify ditutup ({killed} proses).")
+            opts = dict(own.DEFAULTS)
+            log: list[str] = []
+            res = own.apply_all(opts, log, common.spotify_version())
+            for w in log:
+                self.say(f"Catatan mesin: {w}")
+            self.say("Iklan dihilangkan." if res.get("ok") else "Patch tidak selesai.")
+            self.say("Buka Spotify seperti biasa. Kalau masih ada iklan, tekan tombol ini lagi.")
+
+        self.run_bg(job, "Mengubah file Spotify...")
+
+    def on_restore(self) -> None:
+        if not messagebox.askyesno(
+            "Kembalikan ke asli?",
+            "Semua perubahan Hening dihapus, Spotify kembali seperti semula (termasuk iklan).\n\nLanjutkan?",
+        ):
+            return
+        self.clear_log()
+
+        def job():
+            killed = spa.kill_spotify()
+            if killed:
+                self.say(f"Spotify ditutup ({killed} proses).")
+            ok = spa.restore_from_backup(common.xpui_spa_path())
+            self.say("Spotify kembali ke versi asli." if ok else "Tidak ada cadangan asli untuk dipulihkan.")
+
+        self.run_bg(job, "Memulihkan file asli...")
+
+    def on_folder(self) -> None:
+        import os
+
+        try:
+            os.startfile(str(common.spotify_dir()))
+            self.say(f"Membuka {common.spotify_dir()}")
+        except Exception as e:
+            self.say(f"Gagal membuka folder: {e}")
+
+
+def main() -> int:
+    app = App()
+    app.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

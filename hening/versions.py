@@ -1,0 +1,184 @@
+"""Cek versi Spotify terbaru (dari loadspot) dan status patch lokal.
+
+Semua pakai stdlib (urllib), tanpa dependency. Sumber versi:
+``https://loadspot.vercel.app/versions.json``. Worker-nya kadang 503; ada retry
+dan cache lokal supaya GUI tidak menggantung.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+
+from . import spa, common
+
+VERSIONS_URL = "https://loadspot.vercel.app/versions.json"
+CACHE_MAX_AGE = 6 * 3600  # detik
+TIMEOUT = 20
+
+
+def _cache_path() -> str:
+    return os.path.join(os.path.expanduser("~"), ".hening-versions.json")
+
+
+def _http_json(url: str) -> dict | list:
+    req = urllib.request.Request(url, headers={"User-Agent": "hening/1.0"})
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _parse_versions(raw) -> tuple[list[str], dict[str, dict]]:
+    """loadspot mengirim dict {versi: {fullversion, win:{x64:{url,date,size}}, ...}}.
+
+    Kembalikan (daftar versi terbaru-dulu, dict detail).
+    """
+    if isinstance(raw, dict):
+        # bentuk nyata: {"1.3.12.2781": {"fullversion": ..., "win": {...}}}
+        if any(isinstance(v, dict) for v in raw.values()):
+            detail = {k: v for k, v in raw.items() if isinstance(v, dict)}
+            try:
+                keys = sorted(detail, key=common.version_tuple, reverse=True)
+            except Exception:
+                keys = list(detail)
+            return keys, detail
+        # bentuk pembungkus: {"versions": [...]}
+        items = raw.get("versions") or raw.get("items") or []
+    else:
+        items = raw
+    vs, detail = [], {}
+    for it in items or []:
+        if isinstance(it, str):
+            vs.append(it)
+        elif isinstance(it, dict):
+            v = it.get("version") or it.get("name") or it.get("tag")
+            if v:
+                vs.append(str(v))
+                detail[str(v)] = it
+    return vs, detail
+
+
+def fetch_versions(force: bool = False) -> dict:
+    """Kembalikan {'ok': bool, 'versions': [...], 'source': 'net'|'cache', 'error': str|None}.
+
+    ``versions`` = daftar string versi terbaru-dulu (max 20).
+    """
+    cache = _cache_path()
+    if not force and os.path.isfile(cache):
+        try:
+            age = time.time() - os.path.getmtime(cache)
+            if age < CACHE_MAX_AGE:
+                d = json.loads(open(cache, encoding="utf-8").read())
+                d["source"] = "cache"
+                return d
+        except Exception:
+            pass
+
+    last_err = None
+    for attempt in range(3):
+        try:
+            raw = _http_json(VERSIONS_URL)
+            vs, detail = _parse_versions(raw)
+            vs = vs[:20]
+            out = {"ok": bool(vs), "versions": vs, "detail": detail, "error": None, "ts": int(time.time())}
+            try:
+                open(cache, "w", encoding="utf-8").write(json.dumps(out))
+            except Exception:
+                pass
+            out["source"] = "net"
+            return out
+        except Exception as e:
+            last_err = f"{type(e).__name__}: {e}"
+            time.sleep(1.5 * (attempt + 1))
+
+    if os.path.isfile(cache):
+        try:
+            d = json.loads(open(cache, encoding="utf-8").read())
+            d["source"] = "cache"
+            d["error"] = last_err
+            return d
+        except Exception:
+            pass
+    return {"ok": False, "versions": [], "error": last_err, "source": "none"}
+
+
+def _layout_of(spa_path) -> str:
+    """'split' (1.3.x) atau 'bundle' (1.2.x), atau 'unknown'."""
+    from pathlib import Path
+
+    try:
+        with spa.open_spa(Path(spa_path)) as zf:
+            names = set(zf.namelist())
+        if any(n.startswith("dwp-") or n == "xpui-snapshot.js" for n in names):
+            return "split"
+        if "xpui.js" in names:
+            return "bundle"
+    except Exception:
+        pass
+    return "unknown"
+
+
+def report(check_remote: bool = False) -> dict:
+    """Gabungan status lokal + (opsional) versi remote.
+
+    Kunci: installed, latest, update_available, patched, backup, layout,
+    remote_ok, remote_error, source.
+    """
+    p = common.xpui_spa_path()
+    installed = common.spotify_version()
+    out = {
+        "installed": installed,
+        "latest": None,
+        "update_available": None,
+        "patched": False,
+        "backup": False,
+        "layout": _layout_of(p),
+        "path": p,
+        "remote_ok": False,
+        "remote_error": None,
+        "source": "none",
+        "versions": [],
+    }
+    try:
+        out["patched"] = spa.is_patched(p)
+        out["backup"] = spa.has_backup(p)
+    except Exception as e:
+        out["remote_error"] = f"baca xpui.spa: {e}"
+
+    if check_remote:
+        d = fetch_versions(force=True)
+        out["remote_ok"] = bool(d.get("ok"))
+        out["remote_error"] = d.get("error")
+        out["source"] = d.get("source", "none")
+        out["versions"] = d.get("versions", [])
+        if out["versions"]:
+            out["latest"] = out["versions"][0]
+            if installed:
+                out["update_available"] = common.version_tuple(out["latest"]) > common.version_tuple(installed)
+    return out
+
+
+def main() -> int:
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Cek versi Spotify + status patch")
+    ap.add_argument("--remote", action="store_true", help="tanya server (default: cache saja)")
+    ns = ap.parse_args()
+    r = report(check_remote=ns.remote)
+    print(f"Terpasang      : {r['installed'] or 'tidak terdeteksi'}")
+    print(f"Layout bundle  : {r['layout']}")
+    print(f"Sudah dipatch  : {'ya' if r['patched'] else 'belum'}")
+    print(f"Backup ORI ada : {'ya' if r['backup'] else 'tidak'}")
+    if ns.remote:
+        if r["remote_ok"]:
+            print(f"Terbaru        : {r['latest']}")
+            print(f"Perlu update   : {'ya' if r['update_available'] else 'tidak'}")
+        else:
+            print(f"Terbaru        : gagal ({r['remote_error']})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

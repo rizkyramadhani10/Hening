@@ -1,4 +1,4 @@
-"""Own patch engine for SpotX Studio (independent of SpotX's patches.json).
+"""Own patch engine for Hening (independent of any third-party patches.json).
 
 Every pattern here was derived from reverse engineering Spotify Desktop's own bundle:
 
@@ -27,7 +27,7 @@ import zipfile
 from . import spa
 from .common import xpui_spa_path
 
-# What the wizard collects. Keys stay stable: persisted in ~/.spotx-studio.json.
+# What the wizard collects. Keys stay stable: persisted in ~/.hening.json.
 DEFAULTS: dict = {
     "no_ads": True,          # no ad slot ever yields an ad
     "rc": {},                # remote-config name -> value (1.2.x only)
@@ -71,7 +71,7 @@ RC_LYRICS_NPV = "ALWAYS_VISIBLE"
 # --------------------------------------------------------------- anchors (1.2.x)
 
 # cA(): fetches server overrides (getOverrides) then builds the config via
-# `<Mod>.Vk.fromJSON(n)`. We merge globalThis.__spotx_rc after the server values.
+# `<Mod>.Vk.fromJSON(n)`. We merge globalThis.__hening_rc after the server values.
 RC_FETCH_ANCHOR = (
     r'async function (\w+)\(e\)\{try\{let t=new (\w+)\._q\(e\),i=await t\.getOverrides\(\{\}\),'
     r'r=i\.overrides\?\.properties\?\?\[\],n=Object\.create\(null\);'
@@ -105,7 +105,8 @@ AD113_HOMEAD_STORE = (
     r'let\{fetchAndSetHomeAd:(\w),setHomeAd:(\w),homeAd:(\w),previewHomeAd:(\w),setPreviewHomeAd:(\w)\}=\(0,\w+\.b\)\(\)'
 )
 
-MARKER = "// Patched by SpotX Studio"
+MARKER = "// Patched by Hening"
+LEGACY_MARKERS = ("Patched by SpotX Studio", "Patched by SpotX")
 
 
 def build_rc_replace(m: re.Match) -> str:
@@ -114,7 +115,7 @@ def build_rc_replace(m: re.Match) -> str:
     head = m.group(0)[: m.group(0).rfind("return ")]
     return (
         head
-        + "let __o=Object.assign({},n),__sx=globalThis.__spotx_rc;"
+        + "let __o=Object.assign({},n),__sx=globalThis.__hening_rc;"
         + "if(__sx)for(let k of Object.keys(__sx))n[k]=__sx[k];"
         + "try{return " + mod + ".Vk.fromJSON(n)}catch(e){console.warn(e);"
         + "return " + mod + ".Vk.fromJSON(__o)}}"
@@ -199,10 +200,10 @@ def apply_all(opts: dict, log: list[str], spotify_exe_version: str | None) -> di
                 xpui, n = _sub(RC_FETCH_ANCHOR, build_rc_replace, xpui)
                 if n == 0:
                     log.append("no match: rc-override-merge")
-                # 3. Seed globalThis.__spotx_rc via an injected script (runs before xpui.js).
+                # 3. Seed globalThis.__hening_rc via an injected script (runs before xpui.js).
                 rc_json = json.dumps(rc, separators=(",", ":"))
-                files["spotx-studio/overrides.js"] = ("globalThis.__spotx_rc=" + rc_json + ";").encode("utf-8")
-                tag = '<script src="/spotx-studio/overrides.js"></script>'
+                files["hening/overrides.js"] = ("globalThis.__hening_rc=" + rc_json + ";").encode("utf-8")
+                tag = '<script src="/hening/overrides.js"></script>'
                 if tag not in idx:
                     i = idx.find("<script")
                     idx = idx[:i] + tag + idx[i:] if i >= 0 else idx

@@ -3,14 +3,15 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "spotx-studio"
-version = "0.1.0"
-description = "Interactive CLI wizard to customize Spotify desktop (Windows) with its own patch engine (no SpotX patches.json)"
+name = "hening"
+version = "0.2.0"
+description = "Ad-free Spotify desktop on Windows with its own patch engine, GUI, and auto-update lock"
 requires-python = ">=3.10"
 dependencies = []
 
 [project.scripts]
-spotx-studio = "spotx_studio.cli:main"
+hening = "hening.cli:main"
+hening-gui = "hening.gui:main"
 
 [tool.setuptools]
-packages = ["spotx_studio"]
+packages = ["hening"]
