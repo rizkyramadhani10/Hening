@@ -62,6 +62,19 @@ def is_patched(spa: Path) -> bool:
     return not detect_original(spa)
 
 
+RECAP_TAG = "/* hening-wrapped */"
+
+
+def has_recap(spa: Path) -> bool:
+    """True if the Wrapped script block is attached to the runtime entry."""
+    with open_spa(spa) as zf:
+        name = main_js_name(zf)
+        if name is None:
+            return False
+        js = read_entry(zf, name)
+        return bool(js) and RECAP_TAG in js
+
+
 def has_backup(spa: Path) -> bool:
     return (spa.parent / "xpui.bak").exists()
 

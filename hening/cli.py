@@ -67,8 +67,10 @@ def _status() -> None:
     spa_path = xpui_spa_path()
     ver = spotify_version()
     patched = "PATCHED" if spa.is_patched(spa_path) else "ORI"
+    recap = "YA" if spa.has_recap(spa_path) else "TIDAK"
     layout = own.detect_layout(_read_layout_files())
     print(f"  Spotify  : {'TIDAK DITEMUKAN' if not ver else ver}   ({patched}, layout {layout})")
+    print(f"  Wrapped  : {recap} (rekap dengar lokal)")
     print(f"  xpui.spa : {spa_path}")
     bak = "xpui.bak ADA" if spa.has_backup(spa_path) else "BELUM ada (dibuat otomatis saat apply)"
     print(f"  backup   : {bak}")
@@ -82,7 +84,7 @@ def wizard(prev: dict, layout: str) -> dict:
         "Batas cache (MB, 0 = biarkan default Spotify)", int(prev.get("cache_size_mb", 0) or 0)
     )
     o["rc"] = {}
-    o["recap"] = prev.get("recap", own.DEFAULTS["recap"])
+    o["recap"] = _ask("Panel Wrapped lokal (rekap dengar di perangkat ini)?", prev.get("recap", True))
 
     if layout == "split":
         # 1.3.x: the remote-config registry is a native module, presets do not apply.
@@ -91,6 +93,7 @@ def wizard(prev: dict, layout: str) -> dict:
         print("    Preset fitur tersembunyi hanya berlaku untuk 1.2.x, dilewati.")
         print("\n  --- Ringkasan ---")
         print(f"    no_ads = {o['no_ads']}")
+        print(f"    recap = {o['recap']}")
         print(f"    cache_size_mb = {o['cache_size_mb']}")
         return o
 

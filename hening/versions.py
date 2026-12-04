@@ -133,6 +133,7 @@ def report(check_remote: bool = False) -> dict:
         "latest": None,
         "update_available": None,
         "patched": False,
+        "recap": False,
         "backup": False,
         "layout": _layout_of(p),
         "path": p,
@@ -143,6 +144,7 @@ def report(check_remote: bool = False) -> dict:
     }
     try:
         out["patched"] = spa.is_patched(p)
+        out["recap"] = spa.has_recap(p)
         out["backup"] = spa.has_backup(p)
     except Exception as e:
         out["remote_error"] = f"baca xpui.spa: {e}"
@@ -170,6 +172,7 @@ def main() -> int:
     print(f"Terpasang      : {r['installed'] or 'tidak terdeteksi'}")
     print(f"Layout bundle  : {r['layout']}")
     print(f"Sudah dipatch  : {'ya' if r['patched'] else 'belum'}")
+    print(f"Wrapped lokal  : {'ya' if r['recap'] else 'belum'}")
     print(f"Backup ORI ada : {'ya' if r['backup'] else 'tidak'}")
     if ns.remote:
         if r["remote_ok"]:

@@ -46,14 +46,20 @@ class App(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("Hening")
-        self.geometry("660x600")
-        self.minsize(600, 560)
+        self.geometry("660x700")
+        self.minsize(620, 560)
         self.configure(bg=BG)
         self._busy = False
         self._closing = False
         self._latest_cache: tuple[str, str] | None = None  # (teks, warna) hasil cek remote
         self._q: queue.Queue = queue.Queue()
         self._build()
+        # Ukuran akhir mengikuti kebutuhan isi (beda DPI, beda font sistem),
+        # supaya tidak ada baris status atau tombol yang terpotong.
+        self.update_idletasks()
+        w = min(max(660, self.winfo_reqwidth()), 720)
+        h = max(600, self.winfo_reqheight())
+        self.geometry(f"{w}x{h}")
         self.after(TICK_MS, self._drain)
         self.after(80, self.refresh)
 
@@ -69,7 +75,7 @@ class App(tk.Tk):
             font=FONT, bg=BG, fg=MUTED, wraplength=600, justify="left",
         ).pack(anchor="w", pady=(2, 0))
 
-        # Status: satu panel, empat baris fakta. Fokus utama layar.
+        # Status: satu panel, lima baris fakta. Fokus utama layar.
         card = tk.Frame(self, bg=CARD, highlightbackground=LINE, highlightthickness=1)
         card.pack(fill="x", padx=pad, pady=(10, 0))
         inner = tk.Frame(card, bg=CARD)
@@ -84,6 +90,7 @@ class App(tk.Tk):
                 ("installed", "Spotify terpasang"),
                 ("latest", "Versi terbaru"),
                 ("patched", "Status iklan"),
+                ("recap", "Wrapped lokal"),
                 ("autoupd", "Auto-update"),
             ),
             start=1,
@@ -120,9 +127,9 @@ class App(tk.Tk):
         # Log: keadaan kosong, memuat, dan galat ditangani di sini.
         tk.Label(self, text="Catatan", font=FONT, bg=BG, fg=MUTED).pack(anchor="w", padx=pad, pady=(14, 4))
         box = tk.Frame(self, bg=CARD, highlightbackground=LINE, highlightthickness=1)
-        box.pack(fill="both", expand=True, padx=pad, pady=(0, pad))
+        box.pack(fill="x", padx=pad, pady=(0, pad))
         self.log = tk.Text(
-            box, height=7, font=("Consolas", 9), bg=CARD, fg=INK, relief="flat",
+            box, height=6, width=44, font=("Consolas", 9), bg=CARD, fg=INK, relief="flat",
             wrap="word", padx=10, pady=8, insertbackground=INK,
         )
         self.log.pack(fill="both", expand=True)
@@ -267,8 +274,14 @@ class App(tk.Tk):
             text="iklan sudah dihilangkan" if r["patched"] else "iklan masih muncul",
             fg=ACCENT if r["patched"] else WARN,
         )
+        self.rows["recap"].configure(
+            text="aktif, rekap dengar tersimpan lokal" if r["recap"] else "belum terpasang",
+            fg=ACCENT if r["recap"] else MUTED,
+        )
+        fully = r["patched"] and r["recap"]
         self.btn_patch.configure(
-            text="Perbarui patch iklan" if r["patched"] else "Hilangkan iklan sekarang"
+            text="Semua sudah terpasang (patch ulang)" if fully
+            else ("Pasang Wrapped sekarang" if r["patched"] else "Hilangkan iklan sekarang")
         )
         self.btn_restore.configure(state="normal" if r["backup"] else "disabled")
 
@@ -279,8 +292,10 @@ class App(tk.Tk):
             self.rows["autoupd"].configure(text="aktif (Spotify bisa update sendiri)", fg=INK)
             self.btn_update.configure(text="Matikan auto-update Spotify")
 
-        if r["patched"]:
-            self.lbl_state.configure(text="Spotify kamu sudah bersih dari iklan.", fg=ACCENT)
+        if fully:
+            self.lbl_state.configure(text="Spotify kamu bersih dari iklan, Wrapped aktif.", fg=ACCENT)
+        elif r["patched"]:
+            self.lbl_state.configure(text="Iklan hilang, Wrapped belum terpasang.", fg=WARN)
         else:
             self.lbl_state.configure(text="Spotify masih memutar iklan.", fg=WARN)
 
@@ -337,11 +352,26 @@ class App(tk.Tk):
         self.run_bg(job, "Mengunci versi...")
 
     def on_patch(self) -> None:
-        if not messagebox.askyesno(
-            "Hilangkan iklan?",
-            "Spotify akan ditutup sebentar, file-nya diubah, lalu kamu buka lagi sendiri.\n\n"
-            "Cadangan versi asli dibuat otomatis, jadi selalu bisa dikembalikan.\n\nLanjutkan?",
-        ):
+        spa_path = common.xpui_spa_path()
+        try:
+            recap_on = spa.has_recap(spa_path)
+            ads_off = spa.is_patched(spa_path)
+        except Exception:
+            recap_on, ads_off = True, True
+        if ads_off and not recap_on:
+            title = "Pasang Wrapped?"
+            body = (
+                "Panel Wrapped lokal akan ditambahkan ke Spotify yang sudah bebas iklan.\n\n"
+                "Spotify ditutup sebentar, file-nya diubah, lalu kamu buka lagi sendiri.\n\n"
+                "Lanjutkan?"
+            )
+        else:
+            title = "Hilangkan iklan?"
+            body = (
+                "Spotify akan ditutup sebentar, file-nya diubah, lalu kamu buka lagi sendiri.\n\n"
+                "Cadangan versi asli dibuat otomatis, jadi selalu bisa dikembalikan.\n\nLanjutkan?"
+            )
+        if not messagebox.askyesno(title, body):
             return
         self.clear_log()
 
