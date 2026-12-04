@@ -82,6 +82,7 @@ def wizard(prev: dict, layout: str) -> dict:
         "Batas cache (MB, 0 = biarkan default Spotify)", int(prev.get("cache_size_mb", 0) or 0)
     )
     o["rc"] = {}
+    o["recap"] = prev.get("recap", own.DEFAULTS["recap"])
 
     if layout == "split":
         # 1.3.x: the remote-config registry is a native module, presets do not apply.

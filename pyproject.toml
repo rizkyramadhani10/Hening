@@ -15,3 +15,6 @@ hening-gui = "hening.gui:main"
 
 [tool.setuptools]
 packages = ["hening"]
+
+[tool.setuptools.package-data]
+hening = ["assets/*.js"]

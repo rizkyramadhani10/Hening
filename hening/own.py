@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import re
 import zipfile
+from pathlib import Path
 
 from . import spa
 from .common import xpui_spa_path
@@ -32,7 +33,10 @@ DEFAULTS: dict = {
     "no_ads": True,          # no ad slot ever yields an ad
     "rc": {},                # remote-config name -> value (1.2.x only)
     "cache_size_mb": 0,      # 0 = leave Spotify default
+    "recap": True,           # Wrapped: hitung waktu dengar lokal + panel rekap
 }
+
+ASSETS = Path(__file__).with_name("assets")
 
 # Remote-config presets (1.2.x): bool registry properties (S.m9). Forced regardless
 # of the server assignment via the merge in the overrides fetch function.
@@ -168,6 +172,34 @@ def patch_113(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
         files[name] = s.encode("utf-8")
 
 
+def patch_recap(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
+    """Tambahkan panel Wrapped lokal dengan menempel skrip ke entry JS.
+
+    Entry (xpui.js) adalah berkas yang pasti dieksekusi halaman Spotify, jadi
+    tidak bergantung pada cara CEF menyajikan berkas lain di dalam spa.
+    Skrip membaca penghitung waktu now playing bar dan menulis akumulasi ke
+    localStorage. Satu-satunya permintaan jaringan adalah panggilan Pathfinder
+    yang memang dilakukan aplikasi ini sendiri.
+    """
+    if not opts.get("recap"):
+        return
+    src = ASSETS / "recap.js"
+    if not src.is_file():
+        log.append("recap: assets/recap.js tidak ada, dilewati")
+        return
+    body = src.read_text(encoding="utf-8")
+    entry = "xpui.js" if "xpui.js" in files else ("xpui-snapshot.js" if "xpui-snapshot.js" in files else None)
+    if entry is None:
+        log.append("recap: entry JS tidak ditemukan, dilewati")
+        return
+    js = files[entry].decode("utf-8", "replace")
+    if "\n/* hening-wrapped */\n" in js:
+        log.append("recap: sudah terpasang")
+        return
+    js = js.rstrip("\n") + "\n/* hening-wrapped */\n" + body + "\n"
+    files[entry] = js.encode("utf-8")
+
+
 def apply_all(opts: dict, log: list[str], spotify_exe_version: str | None) -> dict:
     """Full apply from the clean backup, using our own patch set."""
     spa_path = xpui_spa_path()
@@ -182,6 +214,7 @@ def apply_all(opts: dict, log: list[str], spotify_exe_version: str | None) -> di
 
         if is_split:
             patch_113(files, opts, log)
+            patch_recap(files, opts, log)
             # Marker lives in the runtime entry so is_patched() keeps working.
             entry = "xpui-snapshot.js" if "xpui-snapshot.js" in files else None
             if entry:
@@ -210,6 +243,8 @@ def apply_all(opts: dict, log: list[str], spotify_exe_version: str | None) -> di
             xpui += "\n" + MARKER + "\n"
             files["xpui.js"] = xpui.encode("utf-8")
             files["index.html"] = idx.encode("utf-8")
+            # Wrapped recap is appended last so it cannot be overwritten.
+            patch_recap(files, opts, log)
         for name, body in files.items():
             dst.writestr(name, body)
     tmp.replace(spa_path)
