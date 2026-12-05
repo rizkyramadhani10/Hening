@@ -262,35 +262,81 @@
     cssInjected = true;
     var s = document.createElement("style");
     s.id = "hening-wrapped-css";
+    var P = "#" + PANEL_ID;
     s.textContent = [
-      "#" + PANEL_ID + "{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.65)}",
-      "#" + PANEL_ID + " .hw-box{position:relative;width:min(560px,92vw);max-height:86vh;overflow:auto;background:#121212;color:#fff;border-radius:8px;padding:24px;box-shadow:0 16px 48px rgba(0,0,0,.6);font-family:'Spotify Mix UI',Segoe UI,sans-serif}",
-      "#" + PANEL_ID + " h2{margin:0 0 4px;font-size:28px;line-height:1.1;letter-spacing:-.02em}",
-      "#" + PANEL_ID + " .hw-sub{color:#b3b3b3;font-size:12px;margin-bottom:18px;line-height:1.5}",
-      "#" + PANEL_ID + " button{font-family:inherit;cursor:pointer}",
-      "#" + PANEL_ID + " .hw-tabs{display:flex;gap:8px;margin-bottom:18px}",
-      "#" + PANEL_ID + " .hw-tab{background:#1f1f1f;color:#eaeaea;border:1px solid #333;border-radius:999px;padding:6px 14px;font-size:13px}",
-      "#" + PANEL_ID + " .hw-tab[aria-pressed='true']{background:#fff;color:#111;border-color:#fff;font-weight:600}",
-      "#" + PANEL_ID + " .hw-close{position:absolute;top:12px;right:16px;background:none;border:0;color:#b3b3b3;font-size:22px;line-height:1;padding:4px 8px}",
-      "#" + PANEL_ID + " .hw-close:hover{color:#fff}",
-      "#" + PANEL_ID + " .hw-hero{font-size:44px;font-weight:700;letter-spacing:-.03em;margin:6px 0 2px;line-height:1.05}",
-      "#" + PANEL_ID + " .hw-hero-cap{color:#b3b3b3;font-size:12px;margin-bottom:20px}",
-      "#" + PANEL_ID + " .hw-row{display:flex;align-items:baseline;gap:10px;padding:6px 0;font-size:14px}",
-      "#" + PANEL_ID + " .hw-rank{color:#6a6a6a;width:18px;flex:0 0 18px;font-variant-numeric:tabular-nums}",
-      "#" + PANEL_ID + " .hw-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-      "#" + PANEL_ID + " .hw-val{color:#b3b3b3;font-size:12px;flex:0 0 auto;font-variant-numeric:tabular-nums}",
-      "#" + PANEL_ID + " .hw-bar{height:3px;background:#1f1f1f;border-radius:2px;margin:0 0 8px 28px}",
-      "#" + PANEL_ID + " .hw-bar>i{display:block;height:100%;background:#1ed760;border-radius:2px}",
-      "#" + PANEL_ID + " h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#b3b3b3;margin:20px 0 8px;font-weight:600}",
-      "#" + PANEL_ID + " .hw-empty{color:#8a8a8a;font-size:13px;padding:8px 0;line-height:1.5}",
-      "#" + PANEL_ID + " .hw-foot{margin-top:22px;padding-top:14px;border-top:1px solid #262626;display:flex;justify-content:space-between;align-items:center;gap:12px;color:#8a8a8a;font-size:11px;flex-wrap:wrap}",
-      "#" + PANEL_ID + " .hw-reset{background:none;border:1px solid #3a3a3a;color:#b3b3b3;border-radius:999px;padding:4px 10px;font-size:11px}",
-      "#" + PANEL_ID + " .hw-reset:hover{border-color:#f15e6c;color:#f15e6c}",
-      "#" + PANEL_ID + " .hw-hour{display:flex;align-items:flex-end;gap:2px;height:44px;margin-top:6px}",
-      "#" + PANEL_ID + " .hw-hour>span{flex:1;background:#333;border-radius:1px 1px 0 0;min-height:2px}",
-      "#" + PANEL_ID + " .hw-hour>span.on{background:#1ed760}",
-      "#" + PANEL_ID + " .hw-hours-cap{display:flex;justify-content:space-between;color:#6a6a6a;font-size:10px;margin-top:4px}",
-      "#" + PANEL_ID + " .hw-tab:focus-visible,#" + PANEL_ID + " .hw-close:focus-visible,#" + PANEL_ID + " .hw-reset:focus-visible{outline:2px solid #1ed760;outline-offset:2px}",
+      // Satu layar, tanpa gulir: tinggi dipatok ke viewport dan semua baris
+      // memakai minmax(0,...) supaya isi kartu memotong diri sendiri, bukan
+      // mendorong panel jadi panjang ke bawah.
+      P + "{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(0,0,0,.74)}",
+      P + " .hw-box{position:relative;box-sizing:border-box;display:grid;grid-template-rows:auto auto auto;gap:12px;width:min(1040px,96vw);max-height:min(92vh,760px);background:#0b0b0b;color:#fff;border:1px solid #1f1f1f;border-radius:18px;padding:20px 22px;box-shadow:0 24px 70px rgba(0,0,0,.7);font-family:'Spotify Mix UI',Segoe UI,sans-serif;overflow:hidden}",
+      // Satu-satunya glow di panel, dipakai sebagai tanda identitas Wrapped
+      // (rujukan desainnya memang begitu), bukan hiasan di semua elemen.
+      P + " .hw-box::before{content:'';position:absolute;right:-150px;top:-170px;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,rgba(30,215,96,.16),rgba(30,215,96,0) 70%);pointer-events:none}",
+      P + " button{font-family:inherit;cursor:pointer}",
+      P + " .hw-top{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:14px;min-height:0}",
+      P + " .hw-id{display:flex;flex-direction:column;min-width:0;padding-top:2px}",
+      P + " .hw-brand{color:#b3b3b3;font-size:11px;letter-spacing:.02em}",
+      P + " h2{margin:2px 0 0;line-height:.92;letter-spacing:-.045em;font-weight:800}",
+      P + " .hw-word{display:block;font-size:clamp(30px,4.4vw,52px)}",
+      P + " .hw-year{display:block;color:#1ed760;font-size:clamp(34px,5.2vw,62px)}",
+      P + " .hw-sub{color:#8f8f8f;font-size:11.5px;line-height:1.5;margin-top:auto;padding-top:10px}",
+      P + " .hw-tabs{display:flex;gap:7px;margin-top:12px}",
+      P + " .hw-tab{background:#1c1c1c;color:#eaeaea;border:1px solid #2e2e2e;border-radius:999px;padding:5px 13px;font-size:12px}",
+      P + " .hw-tab[aria-pressed='true']{background:#fff;color:#111;border-color:#fff;font-weight:600}",
+      P + " .hw-close{position:absolute;top:8px;right:10px;display:flex;align-items:center;justify-content:center;width:34px;height:34px;background:none;border:0;color:#9a9a9a;font-size:22px;line-height:1;border-radius:9px;z-index:2}",
+      P + " .hw-close:hover{color:#fff}",
+      P + " .hw-hero{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0;background:#121212;border-radius:16px;padding:15px 18px;overflow:hidden}",
+      P + " .hw-hero-lab{display:flex;align-items:center;gap:7px;color:#a7a7a7;font-size:12px}",
+      P + " .hw-hero-lab svg{flex:0 0 auto;width:14px;height:14px}",
+      P + " .hw-hero-val{font-size:clamp(24px,3.2vw,40px);font-weight:700;letter-spacing:-.03em;line-height:1.06;text-wrap:balance}",
+      // Batang equalizer ini bukan hiasan: 24 batang = menit dengar per jam,
+      // jadi grafiknya sekaligus menjawab "kapan aku paling sering dengar".
+      P + " .hw-eq{margin-top:auto;display:flex;align-items:flex-end;gap:3px;height:52px}",
+      P + " .hw-eq span{flex:1;background:#262626;border-radius:2px;min-height:3px}",
+      P + " .hw-eq span.on{background:#1ed760}",
+      P + " .hw-eq-cap{display:flex;justify-content:space-between;color:#8a8a8a;font-size:10px;margin-top:2px}",
+      P + " .hw-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;min-height:0}",
+      P + " .hw-card{display:flex;flex-direction:column;min-height:0;min-width:0;background:#121212;border-radius:16px;padding:14px 15px;overflow:hidden}",
+      P + " .hw-card-h{display:flex;align-items:center;gap:8px;flex:0 0 auto}",
+      P + " .hw-card-h svg{flex:0 0 auto;width:15px;height:15px}",
+      P + " .hw-card-h h3{margin:0;font-size:12.5px;font-weight:600;color:#fff;letter-spacing:0}",
+      P + " .hw-list{list-style:none;margin:9px 0 0;padding:0;display:flex;flex-direction:column;justify-content:space-between;gap:3px;flex:1;min-height:0;overflow:hidden}",
+      P + " .hw-list li{display:flex;align-items:center;gap:9px;min-height:0;font-size:13px;line-height:1.2}",
+      P + " .hw-rank{flex:0 0 12px;color:#8a8a8a;font-size:11px;font-variant-numeric:tabular-nums}",
+      P + " .hw-art{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:#282828;color:#a7a7a7;font-size:10px;font-weight:700;text-transform:uppercase;overflow:hidden}",
+      P + " .hw-art.sq{border-radius:5px}",
+      P + " .hw-name{flex:1;min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}",
+      P + " .hw-val{flex:0 0 auto;color:#9a9a9a;font-size:11px;font-variant-numeric:tabular-nums}",
+      P + " .hw-stat{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:12.5px;min-width:0}",
+      P + " .hw-stat svg{flex:0 0 auto;width:14px;height:14px}",
+      P + " .hw-stat b{margin-left:auto;flex:0 0 auto;background:#1e1e1e;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:600;color:#eaeaea}",
+      P + " .hw-sep{height:1px;background:#1e1e1e;margin:10px 0 8px;flex:0 0 auto}",
+      P + " .hw-mini-cap{color:#8a8a8a;font-size:10.5px;line-height:1.4;margin-bottom:7px}",
+      P + " .hw-thumbs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:auto}",
+      P + " .hw-thumbs i{display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;border-radius:5px;background:#242424;color:#8a8a8a;font-size:10px;font-style:normal;font-weight:700;text-transform:uppercase;overflow:hidden}",
+      P + " .hw-empty{color:#8a8a8a;font-size:12px;line-height:1.5;padding:6px 0}",
+      P + " .hw-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#8a8a8a;font-size:10.5px;border-top:1px solid #1c1c1c;padding-top:9px}",
+      P + " .hw-reset{background:none;border:1px solid #333;color:#9a9a9a;border-radius:999px;padding:7px 13px;font-size:10.5px;line-height:1.2;min-height:30px}",
+      P + " .hw-reset:hover{border-color:#f15e6c;color:#f15e6c}",
+      P + " .hw-tab:focus-visible," + P + " .hw-close:focus-visible," + P + " .hw-reset:focus-visible{outline:2px solid #1ed760;outline-offset:2px}",
+      // Layar sempit atau pendek: baru boleh menggulir, karena di layar normal
+      // panel memang dikunci satu tampilan.
+      "@media (max-width:860px){" +
+        "#" + PANEL_ID + " .hw-box{width:96vw;padding:16px}" +
+        "#" + PANEL_ID + " .hw-top{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:12px}" +
+        "#" + PANEL_ID + " .hw-hero{padding:13px 14px}" +
+        "#" + PANEL_ID + " .hw-hero-val{font-size:30px}" +
+        "#" + PANEL_ID + " .hw-eq{height:34px;gap:2px}" +
+        "#" + PANEL_ID + " .hw-cards{grid-template-columns:1fr 1fr;gap:10px}" +
+        "#" + PANEL_ID + " .hw-card:last-child{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;column-gap:16px;align-items:start}" +
+        "#" + PANEL_ID + " .hw-card:last-child .hw-card-h{grid-column:1/-1}" +
+        "#" + PANEL_ID + " .hw-card{padding:13px 14px}" +
+        "#" + PANEL_ID + " .hw-sep,#" + PANEL_ID + " .hw-mini-cap{display:none}" +
+        "#" + PANEL_ID + " .hw-thumbs{grid-column:1/-1;max-width:330px;margin-top:10px}" +
+        "#" + PANEL_ID + " .hw-word{font-size:34px}}" +
+      "@media (max-height:620px){#" + PANEL_ID + " .hw-eq{height:34px}" +
+        "#" + PANEL_ID + " .hw-word{font-size:26px}" +
+        "#" + PANEL_ID + " .hw-year{font-size:30px}}",
       "#" + CHIP_ID + "{display:inline-flex;align-items:center}",
       "#" + CHIP_ID + ":focus-visible{outline:2px solid #1ed760;outline-offset:2px}",
       "#hening-wrapped-fly{position:fixed;left:16px;bottom:88px;z-index:2147482000;background:#1ed760;color:#0b0b0b;border:0;border-radius:999px;padding:8px 16px;font:600 13px 'Spotify Mix UI',Segoe UI,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.5);cursor:pointer}",
@@ -303,45 +349,54 @@
   // ---------- isi panel ----------
   var currentRange = "all";
 
-  function buildRows(list, emptyText) {
-    if (!list.length) return '<div class="hw-empty">' + esc(emptyText || "Belum ada data. Putar beberapa lagu dulu.") + '</div>';
-    var max = list[0][1] || 1;
+  var ICON = {
+    clock: '<svg viewBox="0 0 16 16" fill="none" stroke="#a7a7a7" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.6V8l2.4 1.5"/></svg>',
+    spark: '<svg viewBox="0 0 16 16" fill="#1ed760" aria-hidden="true"><path d="M8 1.2l1.5 4.1 4.1 1.5-4.1 1.5L8 12.4 6.5 8.3 2.4 6.8l4.1-1.5z"/></svg>',
+    note: '<svg viewBox="0 0 16 16" fill="#1ed760" aria-hidden="true"><path d="M13 2.2v8.4a2.3 2.3 0 1 1-1.5-2.15V4.4L7 5.4v6.1a2.3 2.3 0 1 1-1.5-2.15V4.2z"/></svg>',
+    cal: '<svg viewBox="0 0 16 16" fill="none" stroke="#1ed760" stroke-width="1.3" aria-hidden="true"><rect x="2.2" y="3.4" width="11.6" height="10.2" rx="2"/><path d="M2.2 6.6h11.6M5.6 2v2.4M10.4 2v2.4"/></svg>',
+    flame: '<svg viewBox="0 0 16 16" fill="#1ed760" aria-hidden="true"><path d="M8 1.4s3.4 3 3.4 6.2A3.4 3.4 0 0 1 8 11a3.4 3.4 0 0 1-3.4-3.4C4.6 4.4 8 1.4 8 1.4z"/><path d="M6.6 14.4h2.8" stroke="#1ed760" stroke-width="1.3"/></svg>'
+  };
+
+  function initials(s) {
+    var parts = String(s).split(/[\s·]+/).filter(function (x) { return x; });
+    if (!parts.length) return "?";
+    if (parts.length === 1) return parts[0].slice(0, 2);
+    return (parts[0][0] + parts[1][0]);
+  }
+
+  // Satu baris daftar: peringkat, keping inisial (bukan gambar palsu), nama,
+  // dan nilai menit di kanan.
+  function buildRows(list, emptyText, square) {
+    if (!list.length) return '<div class="hw-empty">' + esc(emptyText || "Belum ada data di rentang ini.") + '</div>';
     var html = "";
     for (var i = 0; i < list.length; i++) {
-      var name = list[i][0], val = list[i][1];
-      var w = Math.max(2, Math.round(val / max * 100));
-      html += '<div class="hw-row"><span class="hw-rank">' + (i + 1) + '</span>' +
-        '<span class="hw-name" title="' + esc(name) + '">' + esc(name) + '</span>' +
-        '<span class="hw-val">' + esc(fmtMin(val)) + '</span></div>' +
-        '<div class="hw-bar"><i style="width:' + w + '%"></i></div>';
+      var raw = String(list[i][0]);
+      var name = raw, sub = "";
+      var dot = raw.indexOf(" \u00b7 ");
+      if (dot > 0) { sub = raw.slice(0, dot); name = raw.slice(dot + 3); }
+      html += '<li><span class="hw-rank">' + (i + 1) + '</span>' +
+        '<span class="hw-art' + (square ? " sq" : "") + '">' + esc(initials(name)) + '</span>' +
+        '<span class="hw-name" title="' + esc(name) + '">' + esc(name) +
+          (sub ? ' <span style="color:#8a8a8a">' + esc(sub) + '</span>' : "") + '</span>' +
+        '<span class="hw-val">' + esc(fmtMin(list[i][1])) + '</span></li>';
     }
-    return html;
+    return '<ul class="hw-list">' + html + '</ul>';
   }
 
   var apiTop = null;      // hasil userTopContent (4 minggu terakhir), null = belum dapat
   var apiTried = false;
 
-  function apiSectionHtml() {
-    if (!apiTried) return '<div class="hw-empty">Memuat daftar dari Spotify...</div>';
-    if (!apiTop || (!apiTop.artists.length && !apiTop.tracks.length)) {
-      return '<div class="hw-empty">Spotify tidak mengirim daftar teratas. Biasanya karena sesi belum siap, akun belum login penuh, atau akun gratis.</div>';
+  function apiThumbsHtml() {
+    if (!apiTried) return '<div class="hw-empty">Memuat dari Spotify...</div>';
+    if (!apiTop || !apiTop.tracks.length) {
+      return '<div class="hw-empty">Spotify tidak mengirim daftar teratas. Biasanya sesi belum siap atau akun gratis.</div>';
     }
-    var html = '<h3>Teratas di Spotify, 4 minggu terakhir</h3>';
-    var i;
-    if (apiTop.artists.length) {
-      for (i = 0; i < Math.min(5, apiTop.artists.length); i++) {
-        html += '<div class="hw-row"><span class="hw-rank">' + (i + 1) + '</span><span class="hw-name">' +
-          esc(apiTop.artists[i].name) + '</span><span class="hw-val">artis</span></div>';
-      }
+    var html = '<div class="hw-thumbs">';
+    for (var i = 0; i < Math.min(5, apiTop.tracks.length); i++) {
+      var t = apiTop.tracks[i];
+      html += '<i title="' + esc(t.artist + " - " + t.name) + '">' + esc(initials(t.name)) + '</i>';
     }
-    if (apiTop.tracks.length) {
-      for (i = 0; i < Math.min(5, apiTop.tracks.length); i++) {
-        var t = apiTop.tracks[i];
-        html += '<div class="hw-row"><span class="hw-rank">' + (i + 1) + '</span><span class="hw-name" title="' +
-          esc(t.name) + '">' + esc(t.name) + '</span><span class="hw-val">' + esc(t.artist || "lagu") + '</span></div>';
-      }
-    }
-    return html;
+    return html + '</div>';
   }
 
   function renderPanel(box) {
@@ -363,28 +418,45 @@
       hourBars += '<span class="' + on.trim() + '" style="height:' + pct + '%"></span>';
     }
 
+    var totalTxt = fmtMin(agg.minutes);
+    var words = totalTxt.split(" ");
+    var heroHtml = words.length > 2
+      ? esc(words.slice(0, -2).join(" ")) + "<br>" + esc(words.slice(-2).join(" "))
+      : esc(totalTxt);
+
     box.innerHTML =
       '<button class="hw-close" type="button" aria-label="Tutup rekap">\u00d7</button>' +
-      '<h2>Wrapped</h2>' +
-      '<div class="hw-sub">Dihitung di perangkat ini ' + esc(sinceTxt) + '. Angka milikmu, disimpan lokal.</div>' +
-      '<div class="hw-tabs" role="group" aria-label="Rentang waktu">' +
-        '<button class="hw-tab" type="button" data-range="all" aria-pressed="' + (currentRange === "all") + '">Semua</button>' +
-        '<button class="hw-tab" type="button" data-range="year" aria-pressed="' + (currentRange === "year") + '">Tahun ' + new Date().getFullYear() + '</button>' +
+      '<div class="hw-top">' +
+        '<div class="hw-id">' +
+          '<div class="hw-brand">Spotify</div>' +
+          '<h2><span class="hw-word">Wrapped</span><span class="hw-year">' + new Date().getFullYear() + '</span></h2>' +
+          '<div class="hw-sub">Dihitung di perangkat ini ' + esc(sinceTxt) + '.<br>Angka milikmu, disimpan lokal.</div>' +
+          '<div class="hw-tabs" role="group" aria-label="Rentang waktu">' +
+            '<button class="hw-tab" type="button" data-range="all" aria-pressed="' + (currentRange === "all") + '">Semua</button>' +
+            '<button class="hw-tab" type="button" data-range="year" aria-pressed="' + (currentRange === "year") + '">Tahun ' + new Date().getFullYear() + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="hw-hero">' +
+          '<div class="hw-hero-lab">' + ICON.clock + '<span>Total waktu dengar</span></div>' +
+          '<div class="hw-hero-val">' + heroHtml + '</div>' +
+          '<div class="hw-eq" aria-hidden="true">' + hourBars + '</div>' +
+          '<div class="hw-eq-cap"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>' +
+        '</div>' +
       '</div>' +
-      '<div class="hw-hero">' + esc(fmtMin(agg.minutes)) + '</div>' +
-      '<div class="hw-hero-cap">total waktu dengar</div>' +
-      '<h3>Artis teratas</h3>' + buildRows(topList(agg.artists, 5), "Belum ada data artis di rentang ini.") +
-      '<h3>Lagu teratas</h3>' + buildRows(topList(agg.tracks, 5), "Belum ada data lagu di rentang ini.") +
-      '<h3>Jam favorit</h3>' +
-      (peak
-        ? '<div class="hw-row"><span class="hw-name">Paling sering jam ' + esc(peak.text) + '</span><span class="hw-val">' + esc(fmtMin(peak.minutes)) + '</span></div>'
-        : '<div class="hw-empty">Belum ada data di rentang ini.</div>') +
-      '<div class="hw-hour" aria-hidden="true">' + hourBars + '</div>' +
-      '<div class="hw-hours-cap"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>' +
-      '<h3>Runtutan</h3>' +
-      '<div class="hw-row"><span class="hw-name">Hari beruntun dengar</span><span class="hw-val">' + streak() + ' hari</span></div>' +
-      '<div class="hw-row"><span class="hw-name">Hari aktif</span><span class="hw-val">' + agg.days + ' hari</span></div>' +
-      apiSectionHtml() +
+      '<div class="hw-cards">' +
+        '<div class="hw-card"><div class="hw-card-h">' + ICON.spark + '<h3>Artis teratas</h3></div>' +
+          buildRows(topList(agg.artists, 4), "Belum ada data artis di rentang ini.", false) + '</div>' +
+        '<div class="hw-card"><div class="hw-card-h">' + ICON.note + '<h3>Lagu teratas</h3></div>' +
+          buildRows(topList(agg.tracks, 4), "Belum ada data lagu di rentang ini.", true) + '</div>' +
+        '<div class="hw-card"><div class="hw-card-h">' + ICON.flame + '<h3>Runtutan</h3></div>' +
+          '<div class="hw-stat">' + ICON.cal + '<span>Hari beruntun dengar</span><b>' + streak() + ' hari</b></div>' +
+          '<div class="hw-stat">' + ICON.flame + '<span>Hari aktif</span><b>' + agg.days + ' hari</b></div>' +
+          '<div class="hw-stat">' + ICON.clock + '<span>Jam favorit</span><b>' + (peak ? esc(peak.text) : "—") + '</b></div>' +
+          '<div class="hw-sep"></div>' +
+          '<div class="hw-mini-cap">Teratas di Spotify, 4 minggu terakhir</div>' +
+          apiThumbsHtml() +
+        '</div>' +
+      '</div>' +
       '<div class="hw-foot"><span>Data lokal, tidak dikirim ke mana pun.</span>' +
         '<button class="hw-reset" type="button">Hapus data</button></div>';
 
@@ -408,6 +480,17 @@
     });
   }
 
+  // Fokus harus berputar di dalam dialog. Tanpa ini Tab bisa keluar ke shell
+  // Spotify di belakang overlay, dan pengguna keyboard kehilangan jejak.
+  function trapTab(e, box) {
+    if (e.key !== "Tab") return;
+    var f = box.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+
   function openPanel() {
     if (document.getElementById(PANEL_ID)) return;
     injectCss();
@@ -425,7 +508,10 @@
     loadApiOnce(box);
     var closeBtn = box.querySelector(".hw-close");
     if (closeBtn) closeBtn.focus();
-    window.__heningWrappedEsc = function (e) { if (e.key === "Escape") closePanel(); };
+    window.__heningWrappedEsc = function (e) {
+      if (e.key === "Escape") closePanel();
+      else trapTab(e, box);
+    };
     document.addEventListener("keydown", window.__heningWrappedEsc, true);
   }
 
