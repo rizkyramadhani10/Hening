@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import zipfile
 from pathlib import Path
 
@@ -185,6 +186,26 @@ AD_BUNDLE_SLICE_LOCKS = [
      "setPremium:(e,t)=>{e.isPremium=!0}"),
 ]
 
+# Post-patch needles for every gate, so status reporting can verify what is
+# really installed instead of trusting a marker string alone.
+AD_GATE_CHECKS: list[tuple[str, str]] = [
+    ("product state force", "Object.assign(r,{ads:'0'"),
+    ("root reducer enable", "setAdsEnabled:e=>{e.adsEnabled=!1}"),
+    ("ad manager toggle", "adsEnabled:n=!1,"),
+    ("audio ad manager", "enableAudioIfNotAlreadyEnabled(){return;"),
+    ("video takeover manager", "enableVideoTakeoverIfNotAlreadyEnabled(){return;"),
+    ("embedded ad slot", "if(0)await o.enable("),
+    ("leaderboard manager", "enableLeaderboardNoop()"),
+    ("embedded canShowAd", "canShowEmbeddedAdView:(e,t)=>{e.canShowAd=!1}"),
+    ("embedded isOpen", "showEmbeddedAdView:e=>{e.isOpen=!1}"),
+    ("embedded storeAd", "storeAdInState:(e,t)=>{e.ad=void 0}"),
+    ("sponsored playlist visible", "sponsoredPlaylistRendered:e=>{e.isVisible=!1}"),
+    ("sponsored playlist data", "setSponsorships:(e,t)=>{e.sponsorships=[]}"),
+    ("hpto hidden", "setHptoHidden:(e,t)=>{e.isHptoHidden=!0}"),
+    ("premium flag", "setPremium:(e,t)=>{e.isPremium=!0}"),
+    ("getAd stub", "async getAd(e,t){return Promise.resolve(void 0)}"),
+]
+
 MARKER = "// Patched by Hening"
 LEGACY_MARKERS = ("Patched by SpotX Studio", "Patched by SpotX")
 
@@ -241,6 +262,11 @@ def patch_113(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
             log.append(f"missing chunk: {name}")
             continue
         s = files[name].decode("utf-8", "replace")
+        # Newer 1.3.x builds ship these chunks as pure presentational components:
+        # the ad-slot logic moved into xpui.js, so the old SpotX anchors no longer
+        # exist. Skip silently instead of reporting a warning nobody can act on.
+        if not any(k in s for k in ("getSlot", "fetchSlot", "adPackage", "insertAd")):
+            continue
         for pat, repl, expect, label in rules:
             s, n = _sub(pat, repl, s)
             if n != expect:
@@ -324,27 +350,34 @@ def apply_all(opts: dict, log: list[str], spotify_exe_version: str | None) -> di
     tmp = spa_path.with_suffix(".spa.tmp")
     with zipfile.ZipFile(spa_path) as src, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as dst:
         files = {n: src.read(n) for n in src.namelist()}
-        is_split = "xpui.js" not in files
+        is_split = detect_layout(files) == "split"
 
         # Always run the 1.3.x gate patches: a live 1.3.x install still ships a
         # monolithic xpui.js next to the lazy chunks, so this is not exclusive
         # with the 1.2.x bundle path below.
         patch_113(files, opts, log)
 
+        # Ads: neutralise getAd. Applies to both layouts: 1.3.x keeps the same
+        # ad-connector stub inside the monolithic xpui.js.
+        if opts.get("no_ads") and "xpui.js" in files:
+            xpui = files["xpui.js"].decode("utf-8", "replace")
+            xpui, n = _sub(ADS_GETAD_ANCHOR, r"async getAd(e,t){return Promise.resolve(void 0)}", xpui)
+            if n == 0:
+                log.append("no match: no-ads")
+            files["xpui.js"] = xpui.encode("utf-8")
+
         if is_split:
             patch_recap(files, opts, log)
             # Marker lives in the runtime entry so is_patched() keeps working.
-            entry = "xpui-snapshot.js" if "xpui-snapshot.js" in files else None
+            # 1.3.x normally has no xpui-snapshot.js, so fall back to xpui.js.
+            entry = next(
+                (n for n in ("xpui-snapshot.js", "xpui.js") if n in files), None
+            )
             if entry:
                 files[entry] = files[entry].rstrip(b"\n") + b"\n" + MARKER.encode() + b"\n"
         else:
             xpui = files["xpui.js"].decode("utf-8", "replace")
             idx = files["index.html"].decode("utf-8", "replace")
-            # 1. Ads: neutralise getAd.
-            if opts.get("no_ads"):
-                xpui, n = _sub(ADS_GETAD_ANCHOR, r"async getAd(e,t){return Promise.resolve(void 0)}", xpui)
-                if n == 0:
-                    log.append("no match: no-ads")
             # 2. Remote config: merge our values after server values (before fromJSON).
             rc = dict(opts.get("rc") or {})
             if rc:
@@ -365,10 +398,49 @@ def apply_all(opts: dict, log: list[str], spotify_exe_version: str | None) -> di
             patch_recap(files, opts, log)
         for name, body in files.items():
             dst.writestr(name, body)
-    tmp.replace(spa_path)
+    try:
+        tmp.replace(spa_path)
+    except PermissionError:
+        # Some Windows setups (Defender / Spotify updater service) hold a deny
+        # on the rename while still allowing an in-place write. Fall back to a
+        # plain copy so an apply is never lost after the bundle is built.
+        shutil.copyfile(tmp, spa_path)
+        tmp.unlink(missing_ok=True)
     return {"ok": True, "warnings": log}
 
 
+def verify_gates(spa_path: Path | None = None) -> dict:
+    """Read the installed xpui.spa and report which ad gates are actually in it.
+
+    A missing gate is not fatal by itself (Spotify reshuffles the bundle between
+    releases), but the GUI can surface it so a broken patch is never advertised
+    as working.
+    """
+    p = spa_path or xpui_spa_path()
+    present: list[str] = []
+    missing: list[str] = []
+    try:
+        with zipfile.ZipFile(p) as zf:
+            names = zf.namelist()
+            entry = "xpui.js" if "xpui.js" in names else ("xpui-snapshot.js" if "xpui-snapshot.js" in names else None)
+            if entry is None:
+                return {"ok": False, "present": [], "missing": [c[0] for c in AD_GATE_CHECKS], "total": len(AD_GATE_CHECKS)}
+            js = zf.read(entry).decode("utf-8", "replace")
+    except Exception:
+        return {"ok": False, "present": [], "missing": [c[0] for c in AD_GATE_CHECKS], "total": len(AD_GATE_CHECKS)}
+    for label, needle in AD_GATE_CHECKS:
+        (present if needle in js else missing).append(label)
+    return {"ok": not missing, "present": present, "missing": missing, "total": len(AD_GATE_CHECKS)}
+
+
 def detect_layout(files: dict[str, bytes]) -> str:
-    """"split" (1.3.x, chunked) or "bundle" (1.2.x, single xpui.js)."""
-    return "split" if "xpui.js" not in files else "bundle"
+    """split (1.3.x, chunked) or bundle (1.2.x, single xpui.js).
+
+    1.3.x ships xpui.js AND dwp-*/xpui-snapshot.js chunks, so the presence of
+    xpui.js alone does not mean the old monolithic layout. Match the same test
+    versions._layout_of uses so the CLI and GUI never disagree.
+    """
+    names = set(files)
+    if any(n.startswith("dwp-") or n == "xpui-snapshot.js" for n in names):
+        return "split"
+    return "bundle" if "xpui.js" in names else "split"

@@ -70,6 +70,11 @@ def _status() -> None:
     recap = "YA" if spa.has_recap(spa_path) else "TIDAK"
     layout = own.detect_layout(_read_layout_files())
     print(f"  Spotify  : {'TIDAK DITEMUKAN' if not ver else ver}   ({patched}, layout {layout})")
+    gates = own.verify_gates(spa_path)
+    got, total = len(gates["present"]), gates["total"]
+    print(f"  Iklan    : {got}/{total} gate terpasang" + ("  (lengkap)" if gates["ok"] else "  (BELUM lengkap)"))
+    if gates["missing"]:
+        print(f"             belum kena: {', '.join(gates['missing'])}")
     print(f"  Wrapped  : {recap} (rekap dengar lokal)")
     print(f"  xpui.spa : {spa_path}")
     bak = "xpui.bak ADA" if spa.has_backup(spa_path) else "BELUM ada (dibuat otomatis saat apply)"
@@ -215,6 +220,14 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     save_state(o)
     print("  Apply selesai.")
+    gates = own.verify_gates()
+    got, total = len(gates["present"]), gates["total"]
+    if gates["ok"]:
+        print(f"  Gate iklan terpasang: {got}/{total} (lengkap).")
+    else:
+        print(f"  PERINGATAN: cuma {got}/{total} gate iklan terpasang.")
+        if gates["missing"]:
+            print("  Belum kena: " + ", ".join(gates["missing"]))
     ws = res.get("warnings") or log
     if ws:
         print(f"  {len(ws)} patch tidak cocok (dilewati):")

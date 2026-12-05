@@ -270,10 +270,18 @@ class App(tk.Tk):
         else:
             self.rows["latest"].configure(text="belum diperiksa", fg=MUTED)
 
-        self.rows["patched"].configure(
-            text="iklan sudah dihilangkan" if r["patched"] else "iklan masih muncul",
-            fg=ACCENT if r["patched"] else WARN,
-        )
+        g = r.get("gates") or {}
+        total, present, missing = g.get("total", 0), len(g.get("present") or []), g.get("missing") or []
+        if r["patched"] and g.get("ok"):
+            self.rows["patched"].configure(
+                text=f"iklan mati ({present}/{total} gate terpasang)", fg=ACCENT
+            )
+        elif r["patched"]:
+            self.rows["patched"].configure(
+                text=f"sebagian ({present}/{total} gate) - patch ulang", fg=WARN
+            )
+        else:
+            self.rows["patched"].configure(text="iklan masih muncul", fg=WARN)
         self.rows["recap"].configure(
             text="aktif, rekap dengar tersimpan lokal" if r["recap"] else "belum terpasang",
             fg=ACCENT if r["recap"] else MUTED,
@@ -384,7 +392,16 @@ class App(tk.Tk):
             res = own.apply_all(opts, log, common.spotify_version())
             for w in log:
                 self.say(f"Catatan mesin: {w}")
-            self.say("Iklan dihilangkan." if res.get("ok") else "Patch tidak selesai.")
+            gates = own.verify_gates()
+            got, total = len(gates["present"]), gates["total"]
+            if res.get("ok") and gates["ok"]:
+                self.say(f"Iklan dihilangkan ({got}/{total} gate terpasang).")
+            elif res.get("ok"):
+                self.say(f"Patch selesai tapi cuma {got}/{total} gate kena.")
+                if gates["missing"]:
+                    self.say("Gate belum kena: " + ", ".join(gates["missing"]))
+            else:
+                self.say("Patch tidak selesai.")
             self.say("Buka Spotify seperti biasa. Kalau masih ada iklan, tekan tombol ini lagi.")
 
         self.run_bg(job, "Mengubah file Spotify...")

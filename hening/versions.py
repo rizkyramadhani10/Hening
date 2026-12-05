@@ -15,6 +15,11 @@ import urllib.request
 
 from . import spa, common
 
+try:  # own imports zipfile + the gate table; keep versions usable if it breaks
+    from . import own as _own
+except Exception:  # pragma: no cover
+    _own = None
+
 VERSIONS_URL = "https://loadspot.vercel.app/versions.json"
 CACHE_MAX_AGE = 6 * 3600  # detik
 TIMEOUT = 20
@@ -148,6 +153,14 @@ def report(check_remote: bool = False) -> dict:
         out["backup"] = spa.has_backup(p)
     except Exception as e:
         out["remote_error"] = f"baca xpui.spa: {e}"
+
+    # Gate-level truth: how many ad gates are really in the installed bundle.
+    out["gates"] = {"ok": False, "present": [], "missing": [], "total": 0}
+    if _own is not None:
+        try:
+            out["gates"] = _own.verify_gates(p)
+        except Exception as e:
+            out["gates"]["missing"] = [f"verify: {e}"]
 
     if check_remote:
         d = fetch_versions(force=True)
