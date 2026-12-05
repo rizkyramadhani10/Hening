@@ -241,14 +241,19 @@ def uninstall(log: list[str] | None = None) -> list[str]:
 def status() -> dict:
     p = _state_path()
     if not p.exists():
-        return {"installed": False, "count": 0}
+        return {"installed": False, "count": 0, "state": str(p)}
     try:
         state = json.loads(p.read_text(encoding="utf-8"))
     except Exception:
-        return {"installed": False, "count": 0}
+        return {"installed": False, "count": 0, "state": str(p)}
+    # `items` is kept after an uninstall on purpose: it holds the original
+    # shortcut targets that a re-install and the undo both need. It therefore
+    # must not be reported as an active wiring, or the status line claims the
+    # shortcuts are still pointed at Hening when they are not.
+    wired = bool(state.get("wired"))
     return {
-        "installed": bool(state.get("wired")),
-        "count": len(state.get("items") or {}),
+        "installed": wired,
+        "count": len(state.get("items") or {}) if wired else 0,
         "state": str(p),
     }
 

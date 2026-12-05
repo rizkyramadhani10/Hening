@@ -123,6 +123,7 @@ class App(tk.Tk):
                 ("latest", "Versi terbaru"),
                 ("patched", "Status iklan"),
                 ("native", "Patch native (DLL)"),
+                ("auto", "Otomatis tiap buka Spotify"),
                 ("recap", "Wrapped lokal"),
                 ("autoupd", "Auto-update"),
             ),
@@ -142,12 +143,6 @@ class App(tk.Tk):
 
         self.btn_patch = self._btn(acts, "Hilangkan iklan sekarang", self.on_patch, primary=True)
         self.btn_patch.pack(fill="x", ipady=8)
-
-        # The actual "do it once, forever" switch. A shortcut is the hook the
-        # user already uses, so wiring it means every future click starts a
-        # patched client with no background process of any kind.
-        self.btn_wire = self._btn(acts, "Pasang sekali, berlaku selamanya", self.on_wire)
-        self.btn_wire.pack(fill="x", pady=(8, 0), ipady=6)
 
         sub = tk.Frame(acts, bg=BG)
         sub.pack(fill="x", pady=(8, 0))
@@ -335,10 +330,33 @@ class App(tk.Tk):
             self.rows["native"].configure(text="tidak bisa dibaca", fg=WARN)
         else:
             self.rows["native"].configure(text="belum terpasang - tekan patch", fg=WARN)
+
+        # Shortcut wiring is the layer that makes the patch survive a restart,
+        # so it belongs in the status panel: without it the user reads
+        # "terpasang" here and still meets an ad on the next launch.
+        from . import shortcuts as sc
+
+        wired = sc.status()
+        if wired["installed"]:
+            self.rows["auto"].configure(
+                text=f"ya ({wired['count']} shortcut ke Hening)", fg=ACCENT
+            )
+        else:
+            self.rows["auto"].configure(
+                text="tidak - iklan bisa balik setelah Spotify ditutup", fg=WARN
+            )
+
         fully = r["patched"] and r["recap"]
+        # One control, one meaning: it is the whole "pasang" action. When
+        # everything is already on, the same button offers to take it off, so
+        # there is no second confusing button and no dead-end state.
+        on = r["patched"] and r["recap"] and wired["installed"]
         self.btn_patch.configure(
-            text="Semua sudah terpasang (patch ulang)" if fully
-            else ("Pasang Wrapped sekarang" if r["patched"] else "Hilangkan iklan sekarang")
+            text=(
+                "Lepas semua patch (Spotify kembali normal)"
+                if on
+                else "Pasang semua (iklan hilang, otomatis tiap buka)"
+            )
         )
         self.btn_restore.configure(state="normal" if r["backup"] else "disabled")
 
@@ -355,6 +373,14 @@ class App(tk.Tk):
             self.lbl_state.configure(text="Iklan hilang, Wrapped belum terpasang.", fg=WARN)
         else:
             self.lbl_state.configure(text="Spotify masih memutar iklan.", fg=WARN)
+        if wired["installed"] and fully:
+            self.lbl_state.configure(
+                text="Bersih, permanen: tiap klik Spotify langsung ter-patch.", fg=ACCENT
+            )
+        elif fully and not wired["installed"]:
+            self.lbl_state.configure(
+                text="Bersih, tapi belum permanen: patch hilang tiap Spotify ditutup.", fg=WARN
+            )
 
     # ---------- aksi ----------
     def on_check(self) -> None:
@@ -409,26 +435,64 @@ class App(tk.Tk):
         self.run_bg(job, "Mengunci versi...")
 
     def on_patch(self) -> None:
+        """One button, both directions: install everything, or remove it all.
+
+        Install is three layers that must agree, because each one alone leaves
+        the user with ads at some point:
+          1. xpui.spa patched on disk - kills the UI gates and Wrapped.
+          2. Spotify.dll patched in memory - kills in-stream ad slots.
+          3. Shortcuts wired to the launcher - reapplies layer 2 on every start.
+        Layer 2 dies with the process, so doing 1 and 2 without 3 is a patch
+        that evaporates. Doing 3 without 1 leaves visible ad shells. The button
+        therefore drives all three, and its inverse takes all three off.
+        """
+        from . import shortcuts as sc
+
         spa_path = common.xpui_spa_path()
         try:
             recap_on = spa.has_recap(spa_path)
             ads_off = spa.is_patched(spa_path)
         except Exception:
             recap_on, ads_off = True, True
-        if ads_off and not recap_on:
-            title = "Pasang Wrapped?"
-            body = (
-                "Panel Wrapped lokal akan ditambahkan ke Spotify yang sudah bebas iklan.\n\n"
-                "Spotify ditutup sebentar, file-nya diubah, lalu kamu buka lagi sendiri.\n\n"
-                "Lanjutkan?"
-            )
-        else:
-            title = "Hilangkan iklan?"
-            body = (
-                "Spotify akan ditutup sebentar, file-nya diubah, lalu kamu buka lagi sendiri.\n\n"
-                "Cadangan versi asli dibuat otomatis, jadi selalu bisa dikembalikan.\n\nLanjutkan?"
-            )
-        if not messagebox.askyesno(title, body):
+        wired = sc.status()["installed"]
+        everything_on = ads_off and recap_on and wired
+
+        if everything_on:
+            if not messagebox.askyesno(
+                "Lepas semua patch?",
+                "Spotify dikembalikan ke asli: file dipulihkan, shortcut dilepas,\n"
+                "patch memori dibuang. Iklan akan muncul lagi.\n\nLanjutkan?",
+            ):
+                return
+            self.clear_log()
+
+            def job_off():
+                out: list[str] = []
+                sc.uninstall(out)
+                for line in out:
+                    self.say(line)
+                killed = spa.kill_spotify()
+                if killed:
+                    self.say(f"Spotify ditutup ({killed} proses).")
+                ok = spa.restore_from_backup(spa_path)
+                self.say(
+                    "File Spotify dipulihkan ke asli."
+                    if ok
+                    else "Tidak ada cadangan asli; file tidak diubah."
+                )
+                self.say("Selesai. Spotify kembali normal, iklan kembali.")
+
+            self.run_bg(job_off, "Melepas semua patch...")
+            return
+
+        if not messagebox.askyesno(
+            "Pasang semua?",
+            "Tiga hal dipasang sekaligus:\n"
+            "  1. File Spotify di-patch (iklan UI + Wrapped)\n"
+            "  2. DLL di-patch di memori (iklan in-stream)\n"
+            "  3. Shortcut diarahkan ke Hening (otomatis tiap buka)\n\n"
+            "Spotify ditutup sebentar, lalu dibuka lagi sendiri.\n\nLanjutkan?",
+        ):
             return
         self.clear_log()
 
@@ -482,51 +546,38 @@ class App(tk.Tk):
                     self.say("Spotify tidak terbuka otomatis. Buka manual lalu tekan patch lagi.")
             except Exception as exc:
                 self.say(f"Patch native dilewati: {exc}")
-            self.say("Selesai. Iklan hilang di UI dan di pipeline native.")
-
-        self.run_bg(job, "Mengubah file Spotify...")
-
-    def on_wire(self) -> None:
-        """Wire the Spotify shortcuts to the one-shot launcher."""
-        from . import shortcuts as sc
-
-        if sc.installed():
-            if not messagebox.askyesno(
-                "Sudah terpasang",
-                "Shortcut sudah diarahkan ke Hening.\n\nLepas pemasangan?",
-            ):
-                return
-            self.clear_log()
-
-            def job():
-                out: list[str] = []
-                sc.uninstall(out)
-                for line in out:
-                    self.say(line)
-                self.say("Shortcut kembali ke Spotify biasa.")
-
-            self.run_bg(job, "Melepas shortcut...")
-            return
-
-        self.clear_log()
-
-        def job():
+            # Wire last: until the shortcuts point here, the memory patch is
+            # lost the moment Spotify closes.
             out: list[str] = []
             sc.install(out)
             for line in out:
                 self.say(line)
             st = sc.status()
-            self.say(
-                f"Terpasang di {st['count']} shortcut. "
-                "Klik Spotify seperti biasa, iklan hilang dari awal."
-            )
+            if st["installed"]:
+                self.say(
+                    f"Otomatis aktif di {st['count']} shortcut. "
+                    "Klik Spotify seperti biasa, ter-patch dari detik pertama."
+                )
+            else:
+                self.say("Shortcut tidak terpasang; patch hanya berlaku sesi ini.")
+            self.say("Selesai. Semua lapisan terpasang.")
 
-        self.run_bg(job, "Memasang shortcut...")
+        self.run_bg(job, "Memasang semua patch...")
 
     def on_restore(self) -> None:
+        """Second, narrower undo: restore the original file only.
+
+        Distinct from the main button's inverse on purpose. The main button
+        removes the whole installation (shortcuts too, so nothing repatches on
+        the next launch). This one only rolls the patched xpui.spa back, which
+        is what you want when a Spotify update broke the UI but the wiring is
+        still fine.
+        """
         if not messagebox.askyesno(
-            "Kembalikan ke asli?",
-            "Semua perubahan Hening dihapus, Spotify kembali seperti semula (termasuk iklan).\n\nLanjutkan?",
+            "Kembalikan file asli?",
+            "File Spotify dipulihkan ke versi asli (iklan kembali di UI).\n"
+            "Shortcut tetap mengarah ke Hening; patch memori tetap jalan.\n\n"
+            "Untuk mematikan semuanya, pakai tombol besar di atas.\n\nLanjutkan?",
         ):
             return
         self.clear_log()
@@ -536,7 +587,7 @@ class App(tk.Tk):
             if killed:
                 self.say(f"Spotify ditutup ({killed} proses).")
             ok = spa.restore_from_backup(common.xpui_spa_path())
-            self.say("Spotify kembali ke versi asli." if ok else "Tidak ada cadangan asli untuk dipulihkan.")
+            self.say("File Spotify kembali ke versi asli." if ok else "Tidak ada cadangan asli untuk dipulihkan.")
 
         self.run_bg(job, "Memulihkan file asli...")
 
