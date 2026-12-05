@@ -131,12 +131,22 @@ def main(argv: list[str] | None = None) -> int:
         "cmd",
         nargs="?",
         default="wizard",
-        choices=["wizard", "gui", "status", "versions", "update", "native", "restore"],
-        help="wizard (default) | gui | status | versions | update | native | restore",
+        choices=[
+            "wizard",
+            "gui",
+            "status",
+            "versions",
+            "update",
+            "native",
+            "shortcuts",
+            "restore",
+        ],
+        help="wizard (default) | gui | status | versions | update | native | shortcuts | restore",
     )
     ap.add_argument("--remote", action="store_true", help="untuk 'versions': tanya server")
     ap.add_argument("--on", action="store_true", help="untuk 'update': nyalakan auto-update lagi")
     ap.add_argument("--block", action="store_true", help="untuk 'update': matikan auto-update")
+    ap.add_argument("--off", action="store_true", help="untuk 'shortcuts': lepas pemasangan")
     ns = ap.parse_args(argv)
 
     if ns.cmd == "gui":
@@ -162,6 +172,21 @@ def main(argv: list[str] | None = None) -> int:
 
         action = "unblock" if ns.on else ("block" if ns.block else "status")
         return upd.main([action])
+    if ns.cmd == "shortcuts":
+        from . import shortcuts as sc
+
+        action = "uninstall" if ns.off else "install"
+        out: list[str] = []
+        if action == "install":
+            sc.install(out)
+        else:
+            sc.uninstall(out)
+        for line in out:
+            print(f"  {line}")
+        st = sc.status()
+        print(f"  terpasang: {'ya' if st['installed'] else 'tidak'} ({st['count']} shortcut)")
+        return 0
+
     if ns.cmd == "native":
         from . import native as nat
 

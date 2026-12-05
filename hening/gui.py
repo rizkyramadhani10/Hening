@@ -143,6 +143,12 @@ class App(tk.Tk):
         self.btn_patch = self._btn(acts, "Hilangkan iklan sekarang", self.on_patch, primary=True)
         self.btn_patch.pack(fill="x", ipady=8)
 
+        # The actual "do it once, forever" switch. A shortcut is the hook the
+        # user already uses, so wiring it means every future click starts a
+        # patched client with no background process of any kind.
+        self.btn_wire = self._btn(acts, "Pasang sekali, berlaku selamanya", self.on_wire)
+        self.btn_wire.pack(fill="x", pady=(8, 0), ipady=6)
+
         sub = tk.Frame(acts, bg=BG)
         sub.pack(fill="x", pady=(8, 0))
         self.btn_update = self._btn(sub, "", self.on_toggle_update)
@@ -479,6 +485,43 @@ class App(tk.Tk):
             self.say("Selesai. Iklan hilang di UI dan di pipeline native.")
 
         self.run_bg(job, "Mengubah file Spotify...")
+
+    def on_wire(self) -> None:
+        """Wire the Spotify shortcuts to the one-shot launcher."""
+        from . import shortcuts as sc
+
+        if sc.installed():
+            if not messagebox.askyesno(
+                "Sudah terpasang",
+                "Shortcut sudah diarahkan ke Hening.\n\nLepas pemasangan?",
+            ):
+                return
+            self.clear_log()
+
+            def job():
+                out: list[str] = []
+                sc.uninstall(out)
+                for line in out:
+                    self.say(line)
+                self.say("Shortcut kembali ke Spotify biasa.")
+
+            self.run_bg(job, "Melepas shortcut...")
+            return
+
+        self.clear_log()
+
+        def job():
+            out: list[str] = []
+            sc.install(out)
+            for line in out:
+                self.say(line)
+            st = sc.status()
+            self.say(
+                f"Terpasang di {st['count']} shortcut. "
+                "Klik Spotify seperti biasa, iklan hilang dari awal."
+            )
+
+        self.run_bg(job, "Memasang shortcut...")
 
     def on_restore(self) -> None:
         if not messagebox.askyesno(
