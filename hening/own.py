@@ -223,6 +223,190 @@ AD_PLAYBACK_GATES: list[tuple[str, str, str]] = [
     ),
 ]
 
+# ------------------------------------------- anchors (transport + state depth)
+# Audit pass: the gates above close the managers, but the connector object they
+# all sit on (module 82763, the JS protobuf shim) still answers every call, and
+# the redux slices it feeds still accept ad payloads. Anything the managers miss
+# reaches the player through these. Neutralise the connector itself so no caller
+# can obtain a slot, a preview, or a subscription regardless of which manager
+# asks, then lock the remaining ad-carrying reducers.
+AD_TRANSPORT_GATES: list[tuple[str, str, str]] = [
+    # Slot lifecycle. `enableSlot` is what actually flips a slot live server-side,
+    # so it is the single most important one here: without it a created slot stays
+    # disabled and the server never fills it.
+    (
+        "enableSlot(e){return _.updateSlotEnabled(n.S9.fromPartial({slotId:e,enabled:!0}))}",
+        "enableSlot(e){return Promise.resolve({})}",
+        "ads/slot enable",
+    ),
+    (
+        "getSlot(e){return g.getSlot(n.on.fromPartial({slotId:e}))}",
+        "getSlot(e){return Promise.resolve(void 0)}",
+        "ads/slot get",
+    ),
+    (
+        "fetchSlot(e,t){return g.fetchSlot(n.zN.fromPartial({slotId:e,targetingMap:t}))}",
+        "fetchSlot(e,t){return Promise.resolve({})}",
+        "ads/slot fetch",
+    ),
+    (
+        "subscribeToSlot(e,t){return g.subSlot(n.ef.fromPartial({slotId:e}),e=>t(e))}",
+        "subscribeToSlot(e,t){return{unsubscribe(){},cancel(){}}}",
+        "ads/slot subscribe",
+    ),
+    (
+        "triggerSlot(e){return g.triggerSlot(n.sL.fromPartial({slotId:e}))}",
+        "triggerSlot(e){return Promise.resolve(void 0)}",
+        "ads/slot trigger",
+    ),
+    (
+        "clearSlot(e,t){return g.clearAllAds(n.Jn.fromPartial({slotId:e,clearReason:t}))}",
+        "clearSlot(e,t){return Promise.resolve({})}",
+        "ads/slot clear",
+    ),
+    (
+        "clearAvailableAds(e,t){return g.clearAvailableAds(n.Jn.fromPartial({slotId:e,clearReason:t}))}",
+        "clearAvailableAds(e,t){return Promise.resolve({})}",
+        "ads/slot clear available",
+    ),
+    (
+        "getPreviewAd(e){return m.preview(n.U3.fromPartial({adId:e}))}",
+        "getPreviewAd(e){return Promise.resolve(void 0)}",
+        "ads/preview",
+    ),
+]
+
+AD_STATE_GATES: list[tuple[str, str, str]] = [
+    # The server pushes product state over the ads channel and this callback
+    # re-enables the managers when `ads === "1"`. That is the loop that undoes a
+    # boot-time patch: the managers come back up minutes into a session.
+    (
+        'a({adsEnabled:"1"===i,playerState:e,isPodcastContent:t})',
+        "a({adsEnabled:!1,playerState:e,isPodcastContent:t})",
+        "ads/server re-enable",
+    ),
+    # Leaderboard slice: three independent flags, all of which the rail reads.
+    (
+        "enableLeaderboardAd:e=>{e.isEnabled=!0}",
+        "enableLeaderboardAd:e=>{e.isEnabled=!1}",
+        "ads/leaderboard slice",
+    ),
+    (
+        "setLeaderboardHasAd:(e,t)=>{e.hasAd=t.payload}",
+        "setLeaderboardHasAd:(e,t)=>{e.hasAd=!1}",
+        "ads/leaderboard hasAd",
+    ),
+    (
+        "setLeaderboardAccessTokenAvailable:(e,t)=>{e.isAccessTokenAvailable=t.payload}",
+        "setLeaderboardAccessTokenAvailable:(e,t)=>{e.isAccessTokenAvailable=!1}",
+        "ads/leaderboard token",
+    ),
+    # Video takeover slice.
+    (
+        "showVideoAdView:e=>{e.isHidden=!1}",
+        "showVideoAdView:e=>{e.isHidden=!0}",
+        "ads/vto slice show",
+    ),
+    (
+        "setVtoInfo:(e,t)=>{e.info=t.payload}",
+        "setVtoInfo:(e,t)=>{e.info=null}",
+        "ads/vto slice info",
+    ),
+    # Audio slice carries the now-playing ad metadata.
+    (
+        "setAudioInfo:(e,t)=>{e.info=t.payload}",
+        "setAudioInfo:(e,t)=>{e.info=null}",
+        "ads/audio slice info",
+    ),
+    # The countdown timer in the player bar reads this straight off the decoded
+    # playback message. Dropping it removes the timer surface even if an ad slips
+    # through everything above.
+    (
+        "e.adBreakContext&&(f.adBreakContext={maxSecondsRemaining:",
+        "!1&&e.adBreakContext&&(f.adBreakContext={maxSecondsRemaining:",
+        "ads/adBreakContext drop",
+    ),
+    # VTO factory builds the ad object straight off the metadata flag.
+    (
+        'if(e.metadata?.is_advertisement==="true"){let t=e.metadata.ad_id',
+        'if(0&&e.metadata?.is_advertisement==="true"){let t=e.metadata.ad_id',
+        "ads/vto factory",
+    ),
+    # Manifest request flag: an ad track must never be described as royalty media
+    # to the manifest fetcher.
+    (
+        'core_ext_is_royalty_media:(null==(d=null==(u=null==(c=null==e?void 0:e.track)?void 0:c.track)?void 0:u.metadata)?void 0:d.is_advertisement)==="true"?"false":"true"',
+        'core_ext_is_royalty_media:"true"',
+        "ads/royalty media flag",
+    ),
+]
+
+# ------------------------------------------------- anchors (predicate surface)
+# Every ad UI surface in the client asks this one class before it renders: the
+# now-playing widget, the player bar, the video takeover, the panel section, the
+# home ad container. The managers above stop ads being *fetched*; this stops the
+# client treating anything it still receives as an ad. It also covers the
+# `inStreamAd` cache that the widget reads directly, so a payload that slipped
+# through every earlier gate still has no predicate that answers true.
+AD_PREDICATE_GATES: list[tuple[str, str, str]] = [
+    # The in-stream cache: consumers read `getInStreamAd()` to draw the surface.
+    (
+        "processMessage(e){this.onAdMessageCallbacks.forEach(t=>t(e));let{ad:t}=e;t&&(this.inStreamAd=t)}",
+        "processMessage(e){this.onAdMessageCallbacks.forEach(t=>t(e))}",
+        "ads/in-stream cache",
+    ),
+    (
+        "getInStreamAd(){return this.inStreamAd}",
+        "getInStreamAd(){return null}",
+        "ads/in-stream getter",
+    ),
+    # The shared predicate class (module 45533). Each one is asked by a different
+    # surface, so all of them have to answer false, not just the obvious one.
+    (
+        'static isPodcastCreatorSponsorshipAd(e){return e.metadata?.[o.X6]==="true"}',
+        "static isPodcastCreatorSponsorshipAd(e){return!1}",
+        "ads/predicate podcast sponsorship",
+    ),
+    (
+        'static isPodcastCreatorSponsorshipAudioMode(e){return s.isPodcastCreatorSponsorshipAd(e)&&e.metadata?.video_rendering_enabled==="false"}',
+        "static isPodcastCreatorSponsorshipAudioMode(e){return!1}",
+        "ads/predicate podcast audio mode",
+    ),
+    (
+        'static isVideoAd(e){return"video"===e.mediaType}',
+        "static isVideoAd(e){return!1}",
+        "ads/predicate video",
+    ),
+    (
+        'static isMixedAd(e){return"mixed"===e.mediaType}',
+        "static isMixedAd(e){return!1}",
+        "ads/predicate mixed",
+    ),
+    (
+        'static isSurveyAd(e){return e?.metadata?.["ad.companion.type"]==="survey"}',
+        "static isSurveyAd(e){return!1}",
+        "ads/predicate survey",
+    ),
+    (
+        'static isCanvasAd(e){return!!e?.metadata?.["ad.canvas.type"]&&["image","video"].includes(e?.metadata?.["ad.canvas.type"])}',
+        "static isCanvasAd(e){return!1}",
+        "ads/predicate canvas",
+    ),
+    # The widget builder itself (module 41053): it turns a podcast ad track into
+    # the EPISODE object the now-playing bar renders.
+    (
+        "if(t&&i&&c&&(0,n.gHQ)(c)&&u)return{type:l.c.EPISODE,uri:c,uid:null,provider:null,name:u,",
+        "if(0&&t&&i&&c&&(0,n.gHQ)(c)&&u)return{type:l.c.EPISODE,uri:c,uid:null,provider:null,name:u,",
+        "ads/widget predicate",
+    ),
+    # "Advertisement 1 of 2": the comparison that produces the counter.
+    (
+        "function c(e,t){return!!e&&!!t&&e.positionInCurrentAdBreak===t.positionInCurrentAdBreak&&e.totalAdsInBreakEstimate===t.totalAdsInBreakEstimate}",
+        "function c(e,t){return!1}",
+        "ads/adbreak compare",
+    ),
+]
+
 # Redux slice-level locks. These are pure state writes (no transport call), so
 # neutralising them cannot throw the way stubbing a gRPC client would: every
 # consumer still gets a well-formed state object, it just can never become
@@ -272,6 +456,37 @@ AD_GATE_CHECKS: list[tuple[str, str]] = [
     ("hpto hidden", "setHptoHidden:(e,t)=>{e.isHptoHidden=!0}"),
     ("premium flag", "setPremium:(e,t)=>{e.isPremium=!0}"),
     ("getAd stub", "async getAd(e,t){return Promise.resolve(void 0)}"),
+    # Transport depth (connector 82763).
+    ("slot enable", "enableSlot(e){return Promise.resolve({})}"),
+    ("slot get", "getSlot(e){return Promise.resolve(void 0)}"),
+    ("slot fetch", "fetchSlot(e,t){return Promise.resolve({})}"),
+    ("slot subscribe", "subscribeToSlot(e,t){return{unsubscribe(){},cancel(){}}}"),
+    ("slot trigger", "triggerSlot(e){return Promise.resolve(void 0)}"),
+    ("slot clear", "clearSlot(e,t){return Promise.resolve({})}"),
+    ("slot clear available", "clearAvailableAds(e,t){return Promise.resolve({})}"),
+    ("ad preview", "getPreviewAd(e){return Promise.resolve(void 0)}"),
+    # State depth.
+    ("server re-enable", 'a({adsEnabled:!1,playerState:e,isPodcastContent:t})'),
+    ("leaderboard slice", "enableLeaderboardAd:e=>{e.isEnabled=!1}"),
+    ("leaderboard hasAd", "setLeaderboardHasAd:(e,t)=>{e.hasAd=!1}"),
+    ("leaderboard token", "setLeaderboardAccessTokenAvailable:(e,t)=>{e.isAccessTokenAvailable=!1}"),
+    ("vto slice show", "showVideoAdView:e=>{e.isHidden=!0}"),
+    ("vto slice info", "setVtoInfo:(e,t)=>{e.info=null}"),
+    ("audio slice info", "setAudioInfo:(e,t)=>{e.info=null}"),
+    ("adBreakContext drop", "!1&&e.adBreakContext&&(f.adBreakContext={maxSecondsRemaining:"),
+    ("vto factory", 'if(0&&e.metadata?.is_advertisement==="true"){let t=e.metadata.ad_id'),
+    ("royalty media flag", 'core_ext_is_royalty_media:"true"'),
+    # Predicate surface.
+    ("in-stream cache", "processMessage(e){this.onAdMessageCallbacks.forEach(t=>t(e))}"),
+    ("in-stream getter", "getInStreamAd(){return null}"),
+    ("predicate podcast sponsorship", "static isPodcastCreatorSponsorshipAd(e){return!1}"),
+    ("predicate podcast audio mode", "static isPodcastCreatorSponsorshipAudioMode(e){return!1}"),
+    ("predicate video", "static isVideoAd(e){return!1}"),
+    ("predicate mixed", "static isMixedAd(e){return!1}"),
+    ("predicate survey", "static isSurveyAd(e){return!1}"),
+    ("predicate canvas", "static isCanvasAd(e){return!1}"),
+    ("widget predicate", "if(0&&t&&i&&c&&(0,n.gHQ)(c)&&u)return{type:l.c.EPISODE"),
+    ("adbreak compare", "function c(e,t){return!1}"),
 ]
 
 MARKER = "// Patched by Hening"
@@ -380,6 +595,21 @@ def patch_113(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
             js, n5 = _sub(re.escape(pat), lambda m, r=rep: r, js)
             if n5 != 1:
                 log.append(f"{label}: {n5} hit (expected 1)")
+        # Transport + state depth. The connector is the single object every ad
+        # manager calls through; killing its slot/preview methods means no caller
+        # can obtain an ad regardless of which manager survived. The state gates
+        # close the reducers that carry an ad payload into the UI and the one
+        # server callback that re-enables ads mid-session.
+        for pat, rep, label in AD_TRANSPORT_GATES + AD_STATE_GATES:
+            js, n6 = _sub(re.escape(pat), lambda m, r=rep: r, js)
+            if n6 != 1:
+                log.append(f"{label}: {n6} hit (expected 1)")
+        # Predicate surface. Last line of defence: even if a payload reaches the
+        # client, no predicate answers "this is an ad", so no surface renders.
+        for pat, rep, label in AD_PREDICATE_GATES:
+            js, n7 = _sub(re.escape(pat), lambda m, r=rep: r, js)
+            if n7 != 1:
+                log.append(f"{label}: {n7} hit (expected 1)")
         for pat, rep in AD_BUNDLE_SLICE_LOCKS:
             js, n4 = _sub(pat, rep, js)
             if n4 == 0:
