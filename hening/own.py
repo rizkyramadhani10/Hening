@@ -341,6 +341,75 @@ AD_STATE_GATES: list[tuple[str, str, str]] = [
     ),
 ]
 
+# ------------------------------------------------- anchors (cross-chunk surfaces)
+# Ad surfaces that live outside the entry bundle. The entry-bundle gates cannot
+# reach any of them: they ship in their own lazily loaded chunks. Each row is
+# (chunk, pristine anchor, guarded replacement, gate label). Bodies are guarded
+# with `!1&&` or an early `return null` rather than renamed, so every caller
+# keeps its shape and no TypeError can cascade through the React tree.
+#
+# The first row is the highest-leverage one: `r.AD="ad"` in module 1881 is the
+# enum every ad comparison in the whole client reads through. There are 201
+# `.c.AD` comparisons across the bundle and every alias resolves to this one
+# module. Poisoning the value falsifies all of them at once, which is why this
+# row alone closes surfaces nobody has enumerated yet.
+AD_CROSS_CHUNK_GATES: list[tuple[str, str, str, str]] = [
+    (
+        "xpui.js",
+        '((r={}).AD="ad",r.ALBUM="album"',
+        '((r={}).AD="__hx_no_ad__",r.ALBUM="album"',
+        "ads/enum AD poison",
+    ),
+    (
+        "xpui.js",
+        'e?.item?.type==="ad"&&(E=!0)}),r.getState()?.item?.type==="ad"&&(E=!0)}',
+        'e?.item?.type==="__hx_no_ad__"&&(E=!0)}),r.getState()?.item?.type==="__hx_no_ad__"&&(E=!0)}',
+        "ads/observe player ads",
+    ),
+    (
+        "dwp-panel-section.js",
+        "hm=()=>{let e=(0,oh.PH)();return e&&(0,hs.O)(e.context)?(0,hl.N)(e.item)?",
+        "hm=()=>{let e=(0,oh.PH)();return!1||e&&(0,hs.O)(e.context)?(0,hl.N)(e.item)?",
+        "ads/npv panel branch",
+    ),
+    (
+        "dwp-panel-section.js",
+        'cw=m.memo(({ad:e})=>(dx("1 / 1"),',
+        'cw=m.memo(({ad:e})=>!1&&(dx("1 / 1"),',
+        "ads/embedded ad visual",
+    ),
+    (
+        "dwp-panel-section.js",
+        "cj=({ad:e})=>{let t=(0,e_.NC)(ia.wp0,{loadingValue:!1})",
+        "cj=({ad:e})=>{return null;let t=(0,e_.NC)(ia.wp0,{loadingValue:!1})",
+        "ads/creative dispatcher",
+    ),
+    (
+        "dwp-panel-section.js",
+        "co=({ad:e,backgroundColor:t,onClick:i})=>{let r=(0,cs.H)(e.clickthroughUrl)",
+        "co=({ad:e,backgroundColor:t,onClick:i})=>{return null;let r=(0,cs.H)(e.clickthroughUrl)",
+        "ads/companion card",
+    ),
+    (
+        "dwp-now-playing-bar.js",
+        "return a===ii.c.AD?(0,n.jsx)(s.Suspense",
+        "return!1&&a===ii.c.AD?(0,n.jsx)(s.Suspense",
+        "ads/npb ad surface",
+    ),
+    (
+        "5852.js",
+        "r=a?.type===j.c.AD?void 0:a?.uri;return(0,u.useEffect)",
+        "r=!1&&a?.type===j.c.AD?void 0:a?.uri;return(0,u.useEffect)",
+        "ads/nextup autoplay skip",
+    ),
+    (
+        "5852.js",
+        "return r?r.type===j.c.AD?(0,l.jsx)(R,",
+        "return r?(!1&&r.type===j.c.AD)?(0,l.jsx)(R,",
+        "ads/nextup card branch",
+    ),
+]
+
 # ------------------------------------------------- anchors (predicate surface)
 # Every ad UI surface in the client asks this one class before it renders: the
 # now-playing widget, the player bar, the video takeover, the panel section, the
@@ -451,6 +520,15 @@ AD_BUNDLE_SLICE_LOCKS = [
 # Post-patch needles for every gate, so status reporting can verify what is
 # really installed instead of trusting a marker string alone.
 AD_GATE_CHECKS: list[tuple[str, str]] = [
+    ("enum AD poison", '((r={}).AD="__hx_no_ad__",r.ALBUM="album"'),
+    ("observe player ads", 'e?.item?.type==="__hx_no_ad__"&&(E=!0)}),r.getState()?.item?.type==="__hx_no_ad__"'),
+    ("npv panel branch", "hm=()=>{let e=(0,oh.PH)();return!1||e&&(0,hs.O)(e.context)?"),
+    ("embedded ad visual", 'cw=m.memo(({ad:e})=>!1&&(dx("1 / 1"),'),
+    ("creative dispatcher", "cj=({ad:e})=>{return null;"),
+    ("companion card", "co=({ad:e,backgroundColor:t,onClick:i})=>{return null;"),
+    ("npb ad surface", "return!1&&a===ii.c.AD?(0,n.jsx)(s.Suspense"),
+    ("nextup autoplay skip", "r=!1&&a?.type===j.c.AD?void 0:a?.uri;"),
+    ("nextup card branch", "return r?(!1&&r.type===j.c.AD)?(0,l.jsx)(R,"),
     ("npv panel renderer", 'tJ=({item:e,context:t,index:r})=>{if(1)return null;'),
     ("npv item predicate", "function n(e){return!1}i.d(t,{N:()=>n})"),
     ("predicate podcast", "static isPodcastAd(e){return!1}"),
@@ -595,6 +673,30 @@ def patch_113(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
             if n != 1:
                 log.append(f"ads/npv panel renderer: {n} hit (expected 1)")
             files["2038.js"] = c.encode("utf-8")
+    # Cross-chunk ad surfaces. Every one of these lives outside the entry bundle,
+    # so no gate in xpui.js can reach it. Each is a distinct render path that was
+    # observed painting a real ad on screen after the entry-bundle gates were all
+    # verified present:
+    #   * the AD enum itself, poisoned once, falsifies every `.c.AD` comparison
+    #     in all 201 call sites across every chunk at the same time;
+    #   * the npv panel ad branch, the embedded ad visual, the creative
+    #     dispatcher and the companion card (dwp-panel-section.js);
+    #   * the now-playing-bar ad surface (dwp-now-playing-bar.js);
+    #   * the two next-up/queue surfaces that render the advertiser card
+    #     (5852.js).
+    # Bodies are guarded rather than renamed so callers keep their shape and no
+    # TypeError can cascade through the React tree.
+    for chunk, anchor, repl, label in AD_CROSS_CHUNK_GATES:
+        if chunk not in files:
+            continue
+        s = files[chunk].decode("utf-8", "replace")
+        if repl in s:
+            continue  # already applied
+        s2, n = _sub(re.escape(anchor), lambda m: repl, s)
+        if n != 1:
+            log.append(f"{label}: {n} hit (expected 1)")
+            continue
+        files[chunk] = s2.encode("utf-8")
     entry = "xpui.js" if "xpui.js" in files else None
     if entry:
         js = files[entry].decode("utf-8", "replace")
