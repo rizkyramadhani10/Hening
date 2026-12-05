@@ -349,6 +349,23 @@ AD_STATE_GATES: list[tuple[str, str, str]] = [
 # `inStreamAd` cache that the widget reads directly, so a payload that slipped
 # through every earlier gate still has no predicate that answers true.
 AD_PREDICATE_GATES: list[tuple[str, str, str]] = [
+    # The npv panel item predicate: `e?.type===r.c.AD` is the single check that
+    # decides whether the now-playing full-screen panel is an ad. It lives in
+    # xpui.js but is only reached through the lazily loaded panel chunk, so no
+    # earlier gate ever touched it. This is the surface that kept rendering the
+    # big square creative with the advertiser name and the "Learn more" button.
+    (
+        '53019(e,t,i){"use strict";var r=i(1881);function n(e){return e?.type===r.c.AD}i.d(t,{N:()=>n})}',
+        '53019(e,t,i){"use strict";var r=i(1881);function n(e){return!1}i.d(t,{N:()=>n})}',
+        "ads/npv item predicate",
+    ),
+    # isPodcastAd was the one predicate in the shared class still answering
+    # truthy, so the npv header kept resolving to the podcast-ad variant.
+    (
+        "static isPodcastAd(e){return e.isPodcastAd}",
+        "static isPodcastAd(e){return!1}",
+        "ads/predicate podcast",
+    ),
     # The in-stream cache: consumers read `getInStreamAd()` to draw the surface.
     (
         "processMessage(e){this.onAdMessageCallbacks.forEach(t=>t(e));let{ad:t}=e;t&&(this.inStreamAd=t)}",
@@ -434,6 +451,9 @@ AD_BUNDLE_SLICE_LOCKS = [
 # Post-patch needles for every gate, so status reporting can verify what is
 # really installed instead of trusting a marker string alone.
 AD_GATE_CHECKS: list[tuple[str, str]] = [
+    ("npv panel renderer", 'tJ=({item:e,context:t,index:r})=>{if(1)return null;'),
+    ("npv item predicate", "function n(e){return!1}i.d(t,{N:()=>n})"),
+    ("predicate podcast", "static isPodcastAd(e){return!1}"),
     ("product state force", "Object.assign(r,{ads:'0'"),
     ("root reducer enable", "setAdsEnabled:e=>{e.adsEnabled=!1}"),
     ("ad manager toggle", "adsEnabled:n=!1,"),
@@ -556,6 +576,25 @@ def patch_113(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
                 log.append(f"{label}: {n} hit (expected {expect})")
         files[name] = s.encode("utf-8")
     # Monolithic bundle: force product state at the single mapKeys choke point.
+    # The now-playing-view full-screen ad panel. It lives in its own lazily
+    # loaded chunk (2038.js), so none of the gates in xpui.js ever reach it: the
+    # panel renders whenever the item's `type` is AD. This is the surface that
+    # shows the big square creative, the advertiser name and "Learn more", and
+    # it is the one that kept appearing after every xpui.js gate was in place.
+    if "2038.js" in files:
+        c = files["2038.js"].decode("utf-8", "replace")
+        npv_anchor = (
+            'let tX="MDwMvmnH1BgaAOys_Z80",tJ=({item:e,context:t,index:r})=>{let s,n=tQ(e)'
+        )
+        if "tJ=({item:e,context:t,index:r})=>{if(1)return null;" not in c:
+            c, n = _sub(
+                re.escape(npv_anchor),
+                lambda m: npv_anchor.replace("=>{let s,n=tQ(e)", "=>{if(1)return null;let s,n=tQ(e)"),
+                c,
+            )
+            if n != 1:
+                log.append(f"ads/npv panel renderer: {n} hit (expected 1)")
+            files["2038.js"] = c.encode("utf-8")
     entry = "xpui.js" if "xpui.js" in files else None
     if entry:
         js = files[entry].decode("utf-8", "replace")
@@ -730,11 +769,17 @@ def verify_gates(spa_path: Path | None = None) -> dict:
             entry = "xpui.js" if "xpui.js" in names else ("xpui-snapshot.js" if "xpui-snapshot.js" in names else None)
             if entry is None:
                 return {"ok": False, "present": [], "missing": [c[0] for c in AD_GATE_CHECKS], "total": len(AD_GATE_CHECKS)}
-            js = zf.read(entry).decode("utf-8", "replace")
+            # Some gates live in the lazily loaded now-playing chunk, not in the
+            # entry bundle, so verification has to look across every JS entry.
+            blobs = [
+                zf.read(n).decode("utf-8", "replace")
+                for n in names
+                if n.endswith(".js")
+            ]
     except Exception:
         return {"ok": False, "present": [], "missing": [c[0] for c in AD_GATE_CHECKS], "total": len(AD_GATE_CHECKS)}
     for label, needle in AD_GATE_CHECKS:
-        (present if needle in js else missing).append(label)
+        (present if any(needle in b for b in blobs) else missing).append(label)
     return {"ok": not missing, "present": present, "missing": missing, "total": len(AD_GATE_CHECKS)}
 
 
