@@ -157,10 +157,71 @@ AD_BUNDLE_EMBED_EN = (
     r"if\(eJ\.s3\.match\(a\)\)await o\.enable\(",
     "if(0)await o.enable(",
 )
+# NOTE: the old version of this gate renamed the method to
+# `enableLeaderboardNoop()`. That broke the caller (`e.enableLeaderboard()` in the
+# v6 middleware threw TypeError) and left the leaderboard ad rail alive, so it is
+# now a body guard instead: the method still exists, it just never subscribes.
 AD_BUNDLE_LEADER_EN = (
-    r"enableLeaderboard\(\)",
-    "enableLeaderboardNoop()",
+    r"enableLeaderboard\(\)\{this\.enabled=!0,",
+    "enableLeaderboard(){if(1)return;this.enabled=!0,",
 )
+
+# ---------------------------------------------- anchors (playback / in-stream)
+# The redux gates above only control what the UI *renders*. Audio ads and the
+# right-hand leaderboard are injected by the in-stream gRPC pipeline, which never
+# reads that redux state: the server pushes an ad over `subInStream`, the ad
+# manager hands it to the player, and the player switches to its ad surface.
+# These gates cut that pipeline at four independent points.
+AD_PLAYBACK_GATES: list[tuple[str, str, str]] = [
+    # 1. The single predicate the player uses to decide "this track is an ad".
+    #    Kept for reference only: returning false would make the main player play
+    #    the ad audio as a normal song, which is worse. Gate 2-4 stop the ad from
+    #    ever reaching the player instead.
+    # 2. Audio ad manager: never subscribe to the in-stream feed.
+    (
+        "enable(e){this.enabled=!0,this.onInfoCallback=e,this.inStreamApi.enable(this.onAdMessage),this.subscription=this.inStreamApi.subscribeToInStreamAds()}",
+        "enable(e){this.enabled=!1;if(0){this.onInfoCallback=e;this.inStreamApi.enable(this.onAdMessage);this.subscription=this.inStreamApi.subscribeToInStreamAds()}}",
+        "ads/audio mgr enable",
+    ),
+    # 3. Video takeover manager: same guard, different class.
+    (
+        "enable(e){this.enabled||(this.enabled=!0,this.listener=e,this.focusState.addFocusListener(this),this.inStreamApi.enable(this.onAdMessage),this.subscription=this.inStreamApi.subscribeToInStreamAds())}",
+        "enable(e){if(1)return;this.enabled||(this.enabled=!0,this.listener=e,this.focusState.addFocusListener(this),this.inStreamApi.enable(this.onAdMessage),this.subscription=this.inStreamApi.subscribeToInStreamAds())}",
+        "ads/video mgr enable",
+    ),
+    # 4. Preroll manager: never create the PREROLL slot or subscribe.
+    (
+        "enable(e){this.onAdMessageCallbacks.push(e),this.enabled||(this.enabled=!0,this.adsCoreConnector.createSlot(iE.kN.PREROLL_SLOT_ID),this.inStreamAdsSubscription=this.adsCoreConnector.subscribeToInStreamAds(this.processMessage.bind(this)))}",
+        "enable(e){if(1)return;this.onAdMessageCallbacks.push(e),this.enabled||(this.enabled=!0,this.adsCoreConnector.createSlot(iE.kN.PREROLL_SLOT_ID),this.inStreamAdsSubscription=this.adsCoreConnector.subscribeToInStreamAds(this.processMessage.bind(this)))}",
+        "ads/preroll enable",
+    ),
+    # 5. The connector itself: every in-stream subscription returns an inert
+    #    handle, so no ad message can ever arrive even if a manager enables.
+    (
+        "subscribeToInStreamAds(e){return h.subInStream({},e)}",
+        "subscribeToInStreamAds(e){return{unsubscribe(){},cancel(){}}}",
+        "ads/in-stream subscribe",
+    ),
+    # 6. Slot creation: no slot exists, so the ad server has nowhere to deliver.
+    (
+        "createSlot(e,t){return g.createSlot(n.Ym.fromPartial({slotId:e}))}",
+        "createSlot(e,t){return Promise.resolve({})}",
+        "ads/slot create",
+    ),
+    # 7. Last line: an ad manifest that somehow reaches the player fails to load,
+    #    so the player skips it instead of playing it.
+    (
+        'case j.o.AD_MANIFEST:{let i=null!=(o=e.url)?o:e.resolvedURL;',
+        'case j.o.AD_MANIFEST:{return Promise.reject(new Error("hening: ad blocked"));let i=null!=(o=e.url)?o:e.resolvedURL;',
+        "ads/manifest block",
+    ),
+    # 8. And the player branch that swaps to the ad surface never runs.
+    (
+        "if(hb(e.track.track)){let t=()=>{",
+        "if(0&&hb(e.track.track)){let t=()=>{",
+        "ads/player ad branch",
+    ),
+]
 
 # Redux slice-level locks. These are pure state writes (no transport call), so
 # neutralising them cannot throw the way stubbing a gRPC client would: every
@@ -195,7 +256,14 @@ AD_GATE_CHECKS: list[tuple[str, str]] = [
     ("audio ad manager", "enableAudioIfNotAlreadyEnabled(){return;"),
     ("video takeover manager", "enableVideoTakeoverIfNotAlreadyEnabled(){return;"),
     ("embedded ad slot", "if(0)await o.enable("),
-    ("leaderboard manager", "enableLeaderboardNoop()"),
+    ("leaderboard manager", "enableLeaderboard(){if(1)return;"),
+    ("audio mgr in-stream", "this.enabled=!1;if(0){this.onInfoCallback=e;"),
+    ("video mgr in-stream", "enable(e){if(1)return;this.enabled||(this.enabled=!0,this.listener=e"),
+    ("preroll in-stream", "enable(e){if(1)return;this.onAdMessageCallbacks.push(e)"),
+    ("in-stream subscribe", "subscribeToInStreamAds(e){return{unsubscribe(){},cancel(){}}}"),
+    ("slot create", "createSlot(e,t){return Promise.resolve({})}"),
+    ("ad manifest block", 'hening: ad blocked'),
+    ("player ad branch", "if(0&&hb(e.track.track))"),
     ("embedded canShowAd", "canShowEmbeddedAdView:(e,t)=>{e.canShowAd=!1}"),
     ("embedded isOpen", "showEmbeddedAdView:e=>{e.isOpen=!1}"),
     ("embedded storeAd", "storeAdInState:(e,t)=>{e.ad=void 0}"),
@@ -305,6 +373,13 @@ def patch_113(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
             js, n3 = _sub(pat, rep, js)
             if n3 == 0:
                 log.append(f"{label}: 0 hit")
+        # In-stream / playback pipeline. These are the gates that actually stop an
+        # audio ad or the leaderboard rail; the redux gates above only stop the UI
+        # from rendering what the pipeline already delivered.
+        for pat, rep, label in AD_PLAYBACK_GATES:
+            js, n5 = _sub(re.escape(pat), lambda m, r=rep: r, js)
+            if n5 != 1:
+                log.append(f"{label}: {n5} hit (expected 1)")
         for pat, rep in AD_BUNDLE_SLICE_LOCKS:
             js, n4 = _sub(pat, rep, js)
             if n4 == 0:
