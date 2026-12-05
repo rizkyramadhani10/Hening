@@ -138,6 +138,29 @@ AD_BUNDLE_ADS_REDUCER_FIX = (r"\1!1\3!1\4")
 AD_BUNDLE_ADS_TOGGLE = r"(adsEnabled:(\w+)=e\.getState\(\)\.ads\.root\.adsEnabled,)"
 AD_BUNDLE_ADS_TOGGLE_FIX = r"adsEnabled:\2=!1,"
 
+# Every remaining ad manager is enabled by its own factory, all of which guard on
+# `return t.enable(...)`. Neutralising the guard keeps the manager object intact
+# (so callers that read .getEnabled()/.disable() do not throw) while never
+# starting the audio ad manager, the video takeover manager, the leaderboard or
+# the embedded ad slot. Anchors are each unique in the bundle.
+# Simpler, exact single substitutions (each verified count==1 by patch_113).
+AD_BUNDLE_AUDIO_EN = (
+    r"enableAudioIfNotAlreadyEnabled\(\)\{if\(!t\.getEnabled\(\)\)return t\.enable\(",
+    "enableAudioIfNotAlreadyEnabled(){return;if(0)return t.enable(",
+)
+AD_BUNDLE_VTO_EN = (
+    r"enableVideoTakeoverIfNotAlreadyEnabled\(\)\{if\(!t\.getEnabled\(\)\)return t\.enable\(",
+    "enableVideoTakeoverIfNotAlreadyEnabled(){return;if(0)return t.enable(",
+)
+AD_BUNDLE_EMBED_EN = (
+    r"if\(eJ\.s3\.match\(a\)\)await o\.enable\(",
+    "if(0)await o.enable(",
+)
+AD_BUNDLE_LEADER_EN = (
+    r"enableLeaderboard\(\)",
+    "enableLeaderboardNoop()",
+)
+
 MARKER = "// Patched by Hening"
 LEGACY_MARKERS = ("Patched by SpotX Studio", "Patched by SpotX")
 
@@ -223,6 +246,15 @@ def patch_113(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
         js, n2 = _sub(AD_BUNDLE_ADS_TOGGLE, AD_BUNDLE_ADS_TOGGLE_FIX, js)
         if n2 == 0:
             log.append("ads/root toggle: 0 hit")
+        for pat, rep, label in (
+            (AD_BUNDLE_AUDIO_EN[0], AD_BUNDLE_AUDIO_EN[1], "ads/audio manager"),
+            (AD_BUNDLE_VTO_EN[0], AD_BUNDLE_VTO_EN[1], "ads/video takeover"),
+            (AD_BUNDLE_EMBED_EN[0], AD_BUNDLE_EMBED_EN[1], "ads/embedded slot"),
+            (AD_BUNDLE_LEADER_EN[0], AD_BUNDLE_LEADER_EN[1], "ads/leaderboard"),
+        ):
+            js, n3 = _sub(pat, rep, js)
+            if n3 == 0:
+                log.append(f"{label}: 0 hit")
         files[entry] = js.encode("utf-8")
 
 
