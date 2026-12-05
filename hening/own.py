@@ -852,6 +852,24 @@ def apply_all(opts: dict, log: list[str], spotify_exe_version: str | None) -> di
         # plain copy so an apply is never lost after the bundle is built.
         shutil.copyfile(tmp, spa_path)
         tmp.unlink(missing_ok=True)
+
+    # Native layer. The JS bundle above only decides what gets rendered; the ad
+    # slots, the ad-service endpoint and the update feed all live in
+    # Spotify.dll. Those are patched in memory because the on-disk DLL is
+    # signature-checked by the launcher and cannot be modified.
+    try:
+        from . import native as _native
+
+        if _native._pid():
+            res = _native.apply(log=log)
+            if not res["ok"]:
+                log.append("native: no patch site applied")
+        else:
+            log.append("native: Spotify tidak berjalan, patch native ditunda")
+            log.append("native: jalankan Hening lagi setelah Spotify terbuka")
+    except Exception as exc:  # frida missing, DLL shape changed, ...
+        log.append(f"native: dilewati ({exc})")
+
     return {"ok": True, "warnings": log}
 
 

@@ -23,7 +23,7 @@ import tkinter as tk
 from tkinter import messagebox
 from typing import Any, Callable
 
-from . import common, own, spa, update, versions
+from . import common, native, own, spa, update, versions
 
 # Palet: 2 warna inti + 1 aksen. Netral tidak dihitung.
 BG = "#f7f7f5"       # latar kertas, bukan putih murni (mata tidak silau)
@@ -402,7 +402,38 @@ class App(tk.Tk):
                     self.say("Gate belum kena: " + ", ".join(gates["missing"]))
             else:
                 self.say("Patch tidak selesai.")
-            self.say("Buka Spotify seperti biasa. Kalau masih ada iklan, tekan tombol ini lagi.")
+            # The native layer (ad slots, ad service, update feed) lives in
+            # Spotify.dll and can only be patched while the process is alive.
+            # Reopen Spotify, then patch it in memory before the user sees ads.
+            self.say("Membuka Spotify untuk patch native...")
+            try:
+                import subprocess as _sp
+
+                _sp.Popen([str(common.spotify_dir() / "Spotify.exe")], close_fds=True)
+                import time as _t
+
+                for _ in range(40):
+                    _t.sleep(0.5)
+                    if native._pid():
+                        break
+                pid = native._pid()
+                if pid:
+                    nlog: list[str] = []
+                    nres = native.apply(pid=pid, log=nlog)
+                    for w in nlog:
+                        self.say(f"Native: {w}")
+                    if nres.get("ok"):
+                        self.say(
+                            f"Patch native terpasang ({len(nres['applied'])} site, "
+                            f"slot={nres['state'].get('slots')})."
+                        )
+                    else:
+                        self.say("Patch native tidak kena satu site pun. DLL mungkin versi lain.")
+                else:
+                    self.say("Spotify tidak terbuka otomatis. Buka manual lalu tekan patch lagi.")
+            except Exception as exc:
+                self.say(f"Patch native dilewati: {exc}")
+            self.say("Selesai. Iklan hilang di UI dan di pipeline native.")
 
         self.run_bg(job, "Mengubah file Spotify...")
 

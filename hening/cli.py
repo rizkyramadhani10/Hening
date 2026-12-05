@@ -9,7 +9,7 @@ from pathlib import Path
 from . import __version__
 from . import own
 from . import spa
-from .common import spotify_version, xpui_spa_path
+from .common import spotify_dir, spotify_version, xpui_spa_path
 
 STATE_FILE = Path.home() / ".hening.json"
 
@@ -131,8 +131,8 @@ def main(argv: list[str] | None = None) -> int:
         "cmd",
         nargs="?",
         default="wizard",
-        choices=["wizard", "gui", "status", "versions", "update", "restore"],
-        help="wizard (default) | gui | status | versions | update | restore",
+        choices=["wizard", "gui", "status", "versions", "update", "native", "restore"],
+        help="wizard (default) | gui | status | versions | update | native | restore",
     )
     ap.add_argument("--remote", action="store_true", help="untuk 'versions': tanya server")
     ap.add_argument("--on", action="store_true", help="untuk 'update': nyalakan auto-update lagi")
@@ -162,6 +162,25 @@ def main(argv: list[str] | None = None) -> int:
 
         action = "unblock" if ns.on else ("block" if ns.block else "status")
         return upd.main([action])
+    if ns.cmd == "native":
+        from . import native as nat
+
+        if not nat._pid():
+            print("  Spotify tidak berjalan. Buka Spotify dulu.")
+            return 1
+        built = nat.build_plan()
+        s = built["sites"]
+        print(f"  DLL: {nat._dll_path()}")
+        print(f"  slot predicate rva : {hex(s['slots']['rva']) if s['slots'] else 'tidak ketemu'}")
+        print(f"  slot enum          : {s['slots']['enum'] if s['slots'] else '-'}")
+        print(f"  update site        : {hex(s['update']['rva']) if s['update'] else 'tidak ketemu'}")
+        print(f"  gabo site          : {len(s['gabo'])}")
+        log: list[str] = []
+        res = nat.apply(log=log)
+        for w in log:
+            print(f"    - {w}")
+        print(f"  Terpasang: {len(res['applied'])} site | slot={res['state'].get('slots')}")
+        return 0 if res["ok"] else 1
 
     _print_logo()
     ver = spotify_version()
@@ -230,9 +249,41 @@ def main(argv: list[str] | None = None) -> int:
             print("  Belum kena: " + ", ".join(gates["missing"]))
     ws = res.get("warnings") or log
     if ws:
-        print(f"  {len(ws)} patch tidak cocok (dilewati):")
+        print(f"  {len(ws)} catatan:")
         for w in ws:
             print(f"    - {w}")
+
+    # Native layer needs a live process. Relaunch and patch before ads appear.
+    from . import native
+
+    print("\n  Membuka Spotify untuk patch native...")
+    import subprocess as _sp
+    import time as _t
+
+    try:
+        _sp.Popen([str(spotify_dir() / "Spotify.exe")], close_fds=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"  Gagal membuka Spotify: {e}")
+        return 1
+    for _ in range(40):
+        _t.sleep(0.5)
+        if native._pid():
+            break
+    if not native._pid():
+        print("  Spotify tidak terdeteksi. Buka manual lalu jalankan: hening native")
+        return 1
+    nlog: list[str] = []
+    try:
+        nres = native.apply(log=nlog)
+    except Exception as e:  # noqa: BLE001
+        print(f"  Patch native gagal: {e}")
+        return 1
+    for w in nlog:
+        print(f"    - {w}")
+    if nres.get("ok"):
+        print(f"  Patch native: {len(nres['applied'])} site, slot={nres['state'].get('slots')}")
+    else:
+        print("  Patch native: 0 site. DLL versi lain?")
     return 0
 
 
