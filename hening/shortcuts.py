@@ -158,6 +158,19 @@ def install(log: list[str] | None = None) -> list[str]:
     log = log if log is not None else []
     from .common import spotify_dir
 
+    # Migrate away from the retired resident-agent design. An old install left
+    # an HKCU Run value and a Startup .vbs that would keep launching a polling
+    # process next to this launcher. Removing them here means an upgrade is a
+    # single click, not a manual cleanup.
+    try:
+        from . import agent as ag
+
+        if ag.status().get("installed"):
+            ag.remove(log)
+            log.append("shortcut: autostart agent lama dicabut")
+    except Exception as exc:
+        log.append(f"shortcut: cek agent lama dilewati ({exc})")
+
     exe, args = _launcher_target()
     log.append(f"shortcut: launcher {exe} {args}")
 
