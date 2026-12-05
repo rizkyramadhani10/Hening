@@ -43,9 +43,16 @@ import json
 import re
 import struct
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Any
+
+# Every subprocess this module spawns is a console tool (tasklist, taskkill).
+# When the caller is pythonw.exe there is no console to inherit, so Windows
+# allocates one per call and the user sees a black window blink. CREATE_NO_WINDOW
+# suppresses that. It must be applied at every call site, hence one constant.
+NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
 
 SPOTIFY_DIR = Path.home() / "AppData" / "Roaming" / "Spotify"
 DLL = "Spotify.dll"
@@ -412,6 +419,7 @@ def _pid() -> int | None:
         ["tasklist", "/FI", "IMAGENAME eq Spotify.exe", "/FO", "CSV", "/NH"],
         capture_output=True,
         text=True,
+        creationflags=NOWIN,
     ).stdout
     for line in out.splitlines():
         if "Spotify.exe" in line:
@@ -553,7 +561,10 @@ def block_update_hosts(log: list[str] | None = None) -> dict[str, Any]:
 def kill_launcher(pid: int | None = None) -> bool:
     """Kill SpotifyLauncher.exe, the process that re-spawns and updates."""
     r = subprocess.run(
-        ["taskkill", "/F", "/IM", "SpotifyLauncher.exe"], capture_output=True, text=True
+        ["taskkill", "/F", "/IM", "SpotifyLauncher.exe"],
+        capture_output=True,
+        text=True,
+        creationflags=NOWIN,
     )
     return r.returncode == 0
 

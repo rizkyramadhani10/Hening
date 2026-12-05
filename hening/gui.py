@@ -62,6 +62,38 @@ class App(tk.Tk):
         self.geometry(f"{w}x{h}")
         self.after(TICK_MS, self._drain)
         self.after(80, self.refresh)
+        # A memory patch dies with the process, so every Spotify restart needs
+        # a re-apply. Do it on open, silently, before the user sees an ad.
+        self.after(400, self._auto_native)
+
+    def _auto_native(self) -> None:
+        try:
+            pid = native._pid()
+            if not pid:
+                return
+            st = native.status()
+            if st.get("patched"):
+                return
+        except Exception:
+            return
+
+        def job():
+            log: list[str] = []
+            try:
+                res = native.apply(log=log)
+            except Exception as exc:
+                self._post(self._say_raw, f"Patch native otomatis gagal: {exc}")
+                return
+            if res.get("ok"):
+                self._post(
+                    self._say_raw,
+                    f"Patch native otomatis terpasang ({len(res['applied'])} site).",
+                )
+            else:
+                self._post(self._say_raw, "Patch native otomatis tidak kena satu site pun.")
+            self._post(self.refresh)
+
+        threading.Thread(target=job, daemon=True).start()
 
     # ---------- layout ----------
     def _build(self) -> None:
@@ -90,6 +122,7 @@ class App(tk.Tk):
                 ("installed", "Spotify terpasang"),
                 ("latest", "Versi terbaru"),
                 ("patched", "Status iklan"),
+                ("native", "Patch native (DLL)"),
                 ("recap", "Wrapped lokal"),
                 ("autoupd", "Auto-update"),
             ),
@@ -286,6 +319,16 @@ class App(tk.Tk):
             text="aktif, rekap dengar tersimpan lokal" if r["recap"] else "belum terpasang",
             fg=ACCENT if r["recap"] else MUTED,
         )
+
+        nat = u["native"]
+        if not nat["running"]:
+            self.rows["native"].configure(text="Spotify tertutup", fg=MUTED)
+        elif nat["patched"]:
+            self.rows["native"].configure(text="terpasang di memori (DLL asli utuh)", fg=ACCENT)
+        elif nat.get("error"):
+            self.rows["native"].configure(text="tidak bisa dibaca", fg=WARN)
+        else:
+            self.rows["native"].configure(text="belum terpasang - tekan patch", fg=WARN)
         fully = r["patched"] and r["recap"]
         self.btn_patch.configure(
             text="Semua sudah terpasang (patch ulang)" if fully
