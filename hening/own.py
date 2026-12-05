@@ -103,11 +103,40 @@ AD113_STREAM_SUBSCRIBE = (
     r'(\w)=(\w+)\.adsCoreConnector\.subscribeToSlot\((\w+)\.kN\.STREAM_SLOT_ID,\(\{adSlotEvent:(\w)\}\)=>\{.*?\}\);'
 )
 # xpui-routes-playlist.js: playlist preroll is a react-query fetch.
-AD113_PREROLL = r'(\w+)\.adsCoreConnector\.fetchSlot\((\w+)\.kN\.PREROLL_SLOT_ID,\{context:(\w)\}\)'
+AD113_PREROLL = r'(\w+)\.adsCoreConnector\.fetchSlot\((\w+)\.kN\.PREROLL_SLOT_ID,\{context:(\w+)\}\)'
 # home-ads-container.js: HPTO/home banner store is destructured from a native module.
 AD113_HOMEAD_STORE = (
     r'let\{fetchAndSetHomeAd:(\w),setHomeAd:(\w),homeAd:(\w),previewHomeAd:(\w),setPreviewHomeAd:(\w)\}=\(0,\w+\.b\)\(\)'
 )
+
+# BUNDLE (1.3.x live layout): xpui.js still exists as a monolithic bundle, so the
+# chunk anchors above never fire. The real gate is the ProductState wrapper's
+# mapKeys(): every product state value the UI reads passes through it, including
+# session.productState.ads (read by toggleAdManagers to enable audio/video ad
+# managers) and .catalogue (read by isFreeTier). Forcing ads='0' + catalogue=
+# 'premium' there turns ad managers off at the source, regardless of server state.
+AD_BUNDLE_PRODUCT_STATE = (
+    r'(mapKeys\(\{country_code:e,type:t,\.\.\.i\}\)\{let r=\{\.\.\.i\};'
+    r'return void 0!==e&&\(r\.country=e\),void 0!==t&&\(r\.product=t\),)(r\})'
+)
+
+AD_BUNDLE_FORCE = "{ads:'0',catalogue:'premium',product:'premium',type:'premium',unrestricted:'1'}"
+
+# ads.root.adsEnabled is a SEPARATE redux flag from session.productState.ads, so
+# forcing product state alone leaves the ad managers enabled:
+#   toggleAdManagers reads store.ads.root.adsEnabled and calls
+#   enableAudioIfNotAlreadyEnabled when it is true.
+# Two hard gates, both single-hit anchors:
+#   1. the root reducer: setAdsEnabled hard-sets the flag true on every dispatch
+#   2. the toggleAdManagers default arg: derived from the same flag
+# Making both false makes the manager always take the disable branch, whatever
+# dispatched setAdsEnabled (e.g. eJ.s3 from the product-state subscriber).
+AD_BUNDLE_ADS_REDUCER = (
+    r"(setAdsEnabled:e=>\{e\.adsEnabled=)(!0)(\},setAdsDisabled:e=>\{e\.adsEnabled=)!1(\})"
+)
+AD_BUNDLE_ADS_REDUCER_FIX = (r"\1!1\3!1\4")
+AD_BUNDLE_ADS_TOGGLE = r"(adsEnabled:(\w+)=e\.getState\(\)\.ads\.root\.adsEnabled,)"
+AD_BUNDLE_ADS_TOGGLE_FIX = r"adsEnabled:\2=!1,"
 
 MARKER = "// Patched by Hening"
 LEGACY_MARKERS = ("Patched by SpotX Studio", "Patched by SpotX")
@@ -145,7 +174,7 @@ def build_homead_replace(m: re.Match) -> str:
 
 
 def patch_113(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
-    """1.3.x: code-split UI. Patch the JS consumer side of every ad slot read."""
+    """1.3.x: code-split UI (or monolithic bundle). Patch every ad gate."""
     if not opts.get("no_ads"):
         return
     plan = {
@@ -170,6 +199,31 @@ def patch_113(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
             if n != expect:
                 log.append(f"{label}: {n} hit (expected {expect})")
         files[name] = s.encode("utf-8")
+    # Monolithic bundle: force product state at the single mapKeys choke point.
+    entry = "xpui.js" if "xpui.js" in files else None
+    if entry:
+        js = files[entry].decode("utf-8", "replace")
+        if AD_BUNDLE_FORCE not in js:
+            js, n = _sub(
+                AD_BUNDLE_PRODUCT_STATE,
+                lambda m: m.group(1) + "Object.assign(r," + AD_BUNDLE_FORCE + ")," + m.group(2),
+                js,
+            )
+            if n == 0:
+                log.append("no match: product-state force (bundle)")
+            files[entry] = js.encode("utf-8")
+
+    # Same bundle: kill the separate ads.root.adsEnabled flag at both gates.
+    if entry:
+        js = files[entry].decode("utf-8", "replace")
+        js, n = _sub(AD_BUNDLE_ADS_REDUCER, AD_BUNDLE_ADS_REDUCER_FIX, js)
+        if n != 1:
+            log.append(f"ads/root reducer: {n} hit (expected 1)")
+        # The toggle default arg exists twice (declaration + inlined copy).
+        js, n2 = _sub(AD_BUNDLE_ADS_TOGGLE, AD_BUNDLE_ADS_TOGGLE_FIX, js)
+        if n2 == 0:
+            log.append("ads/root toggle: 0 hit")
+        files[entry] = js.encode("utf-8")
 
 
 def patch_recap(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
@@ -212,8 +266,12 @@ def apply_all(opts: dict, log: list[str], spotify_exe_version: str | None) -> di
         files = {n: src.read(n) for n in src.namelist()}
         is_split = "xpui.js" not in files
 
+        # Always run the 1.3.x gate patches: a live 1.3.x install still ships a
+        # monolithic xpui.js next to the lazy chunks, so this is not exclusive
+        # with the 1.2.x bundle path below.
+        patch_113(files, opts, log)
+
         if is_split:
-            patch_113(files, opts, log)
             patch_recap(files, opts, log)
             # Marker lives in the runtime entry so is_patched() keeps working.
             entry = "xpui-snapshot.js" if "xpui-snapshot.js" in files else None
