@@ -161,6 +161,30 @@ AD_BUNDLE_LEADER_EN = (
     "enableLeaderboardNoop()",
 )
 
+# Redux slice-level locks. These are pure state writes (no transport call), so
+# neutralising them cannot throw the way stubbing a gRPC client would: every
+# consumer still gets a well-formed state object, it just can never become
+# "ad visible". Each anchor is unique in the 1.3.x bundle.
+AD_BUNDLE_SLICE_LOCKS = [
+    # embeddedAd slice: canShowAd is the single flag every surface checks
+    (r"canShowEmbeddedAdView:\(e,t\)=>\{e\.canShowAd=t\.payload\}",
+     "canShowEmbeddedAdView:(e,t)=>{e.canShowAd=!1}"),
+    (r"showEmbeddedAdView:e=>\{e\.isOpen=!0\}",
+     "showEmbeddedAdView:e=>{e.isOpen=!1}"),
+    (r"storeAdInState:\(e,t\)=>\{e\.ad=t\.payload\}",
+     "storeAdInState:(e,t)=>{e.ad=void 0}"),
+    # sponsoredPlaylist slice: banner above the playlist + its sponsorships
+    (r"sponsoredPlaylistRendered:e=>\{e\.isVisible=!0\}",
+     "sponsoredPlaylistRendered:e=>{e.isVisible=!1}"),
+    (r"setSponsorships:\(e,t\)=>\{\(0,n\.CU\)\(e\.sponsorships,t\.payload\)\|\|\(e\.sponsorships=t\.payload\)\}",
+     "setSponsorships:(e,t)=>{e.sponsorships=[]}"),
+    # root slice: HPTO takeover + premium flag
+    (r"setHptoHidden:\(e,t\)=>\{e\.isHptoHidden=t\.payload\}",
+     "setHptoHidden:(e,t)=>{e.isHptoHidden=!0}"),
+    (r"setPremium:\(e,t\)=>\{e\.isPremium=t\.payload\}",
+     "setPremium:(e,t)=>{e.isPremium=!0}"),
+]
+
 MARKER = "// Patched by Hening"
 LEGACY_MARKERS = ("Patched by SpotX Studio", "Patched by SpotX")
 
@@ -255,6 +279,10 @@ def patch_113(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
             js, n3 = _sub(pat, rep, js)
             if n3 == 0:
                 log.append(f"{label}: 0 hit")
+        for pat, rep in AD_BUNDLE_SLICE_LOCKS:
+            js, n4 = _sub(pat, rep, js)
+            if n4 == 0:
+                log.append(f"ads/slice lock {pat[:34]}: 0 hit")
         files[entry] = js.encode("utf-8")
 
 
