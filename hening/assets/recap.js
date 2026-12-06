@@ -103,6 +103,15 @@
     r.setProperty("--background-tinted-base", "rgba(255,255,255,.08)", "important");
     r.setProperty("--spice-main", t.shellBg, "important");
     r.setProperty("--spice-sidebar", t.shellSidebar, "important");
+    r.setProperty("--essential-bright-accent", t.accent, "important");
+    r.setProperty("--background-bright-accent", t.accent, "important");
+    r.setProperty("--text-bright-accent", t.accent, "important");
+    r.setProperty("--essential-positive", t.accent, "important");
+    r.setProperty("--text-positive", t.accent, "important");
+    r.setProperty("--background-positive", t.accent, "important");
+    r.setProperty("--is-active-fg-color", t.accent, "important");
+    r.setProperty("--spice-button", t.accent, "important");
+    r.setProperty("--spice-button-active", t.accent, "important");
   }
 
   function setTheme(id) {
@@ -136,6 +145,24 @@
       // Kartu shortcut di Home sedikit tembus pandang agar background menyatu hidup
       "[data-testid='home-page'] [data-testid='shortcut-card'],.Z35BWOA10YGn5uc9YgAp{background-color:rgba(255,255,255,.07) !important;backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.09) !important;transition:background-color .2s ease,border-color .2s ease}",
       "[data-testid='home-page'] [data-testid='shortcut-card']:hover,.Z35BWOA10YGn5uc9YgAp:hover{background-color:rgba(255,255,255,.13) !important;border-color:rgba(255,255,255,.20) !important}",
+      // Ubah seluruh aksen hijau bawaan Spotify (play button, checkmark, shuffle/repeat, progress & volume bar)
+      ".encore-dark-theme,.encore-bright-accent-set{--essential-bright-accent:var(--hw-accent) !important;--background-bright-accent:var(--hw-accent) !important;--text-bright-accent:var(--hw-accent) !important;--essential-positive:var(--hw-accent) !important;--text-positive:var(--hw-accent) !important;--is-active-fg-color:var(--hw-accent) !important}",
+      ".encore-bright-accent-set{--background-base:var(--hw-accent) !important;--background-highlight:var(--hw-accent) !important;--background-press:var(--hw-accent) !important}",
+      "[data-testid='now-playing-bar'] button[aria-checked='true'],[data-testid='now-playing-bar'] button[aria-checked='mixed']{color:var(--hw-accent) !important}",
+      "[data-testid='now-playing-bar'] button[aria-checked='true'] svg,[data-testid='now-playing-bar'] button[aria-checked='mixed'] svg,[data-testid='now-playing-bar'] [data-encore-id='icon'][style*='1ed760'],[data-testid='now-playing-bar'] [style*='30, 215, 96']{color:var(--hw-accent) !important;fill:var(--hw-accent) !important}",
+      "[data-testid='now-playing-bar'] button[aria-checked='true']::after{background-color:var(--hw-accent) !important}",
+      ".f42lbbUT05gjuREF86Hw{--is-active-fg-color:var(--hw-accent) !important;position:relative}",
+      ".f42lbbUT05gjuREF86Hw:hover .qZF4mfP5FsbcWwCdfwH9,.mqxKTlEZSgZ7waDd3Kl7:hover .qZF4mfP5FsbcWwCdfwH9{background-color:var(--hw-accent) !important}",
+      "[data-testid='playback-progressbar'] .qZF4mfP5FsbcWwCdfwH9{background:linear-gradient(90deg,rgba(255,255,255,.72) 0%,var(--hw-accent) 100%) !important}",
+      // Partikel yang mengikuti ujung progress bar saat audio berjalan
+      "@keyframes hwPbFloat{0%{transform:translate(0,0) scale(1);opacity:.95}100%{transform:translate(-14px,-11px) scale(.2);opacity:0}}",
+      "@keyframes hwPbFloat2{0%{transform:translate(0,0) scale(.9);opacity:.85}100%{transform:translate(-10px,9px) scale(.2);opacity:0}}",
+      "#hw-pb-fx{position:absolute;top:50%;left:var(--progress-bar-transform,0%);width:0;height:0;pointer-events:none;z-index:4;opacity:0;transition:opacity .25s ease}",
+      "#hw-pb-fx.playing{opacity:1}",
+      "#hw-pb-fx .hw-pb-glow{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:radial-gradient(circle,var(--hw-accent),transparent 70%);filter:blur(2px)}",
+      "#hw-pb-fx i{position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:var(--hw-accent);box-shadow:0 0 6px var(--hw-accent);animation:hwPbFloat 1.1s ease-out infinite}",
+      "#hw-pb-fx i.p2{width:3px;height:3px;animation-name:hwPbFloat2;animation-duration:1.35s;animation-delay:.35s}",
+      "#hw-pb-fx i.p3{width:3px;height:3px;animation-duration:1.55s;animation-delay:.7s}",
       // Efek ambient hidup: orb aurora lembut + partikel sparkle mengikuti tema aktif
       "@keyframes hwBreath{0%,100%{transform:translate3d(0,0,0) scale(1);opacity:.45}50%{transform:translate3d(-24px,16px,0) scale(1.12);opacity:.75}}",
       "@keyframes hwTwinkle{0%,100%{transform:translateY(0) scale(.75) rotate(0deg);opacity:.18}50%{transform:translateY(-8px) scale(1.15) rotate(12deg);opacity:.9}}",
@@ -362,7 +389,13 @@
     if (playing === false) {
       last.pos = t.pos;
       last.at = now;
+      var fx0 = document.getElementById("hw-pb-fx");
+      if (fx0) fx0.classList.remove("playing");
       return;
+    }
+    var fx1 = ensurePbFx();
+    if (fx1) {
+      if (playing === true || (last.pos >= 0 && t.pos > last.pos)) fx1.classList.add("playing");
     }
     if (last.pos >= 0 && t.pos > last.pos) {
       var dt = (t.pos - last.pos) * 1000;
@@ -1291,6 +1324,19 @@
       openPanel();
     });
     document.body.appendChild(b);
+  }
+
+  function ensurePbFx() {
+    var ex = document.getElementById("hw-pb-fx");
+    if (ex) return ex;
+    var track = document.querySelector('[data-testid="playback-progressbar"] .f42lbbUT05gjuREF86Hw');
+    if (!track) return null;
+    var fx = document.createElement("span");
+    fx.id = "hw-pb-fx";
+    fx.setAttribute("aria-hidden", "true");
+    fx.innerHTML = '<span class="hw-pb-glow"></span><i></i><i class="p2"></i><i class="p3"></i>';
+    track.appendChild(fx);
+    return fx;
   }
 
   function ensureAmbient() {
