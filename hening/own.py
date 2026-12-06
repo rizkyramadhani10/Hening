@@ -784,6 +784,13 @@ def patch_recap(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
         return
     js = js.rstrip("\n") + "\n/* hening-wrapped */\n" + body + "\n"
     files[entry] = js.encode("utf-8")
+    # Sertakan aset pill .webp ke dalam spa agar bisa dimuat lewat /hening/pills/
+    pills_dir = ASSETS.parent / "assets" / "pills" / "webp"
+    if not pills_dir.is_dir():
+        pills_dir = Path(__file__).resolve().parent.parent / "assets" / "pills" / "webp"
+    if pills_dir.is_dir():
+        for wp in pills_dir.glob("*.webp"):
+            files[f"hening/pills/{wp.name}"] = wp.read_bytes()
 
 
 def apply_all(opts: dict, log: list[str], spotify_exe_version: str | None) -> dict:

@@ -14,8 +14,81 @@
 
   var KEY = "hening.recap.v2";
   var OLD_KEY = "hening.recap.v1";
+  var THEME_KEY = "hening.theme.v1";
   var CHIP_ID = "hening-wrapped-chip";
   var PANEL_ID = "hening-wrapped-panel";
+
+  var THEMES = {
+    pink: {
+      name: "Magenta Silk",
+      pill: "/hening/pills/pils-pink.webp",
+      bg: "#120a10", surface: "#1c1018", border: "#4d2a40", cardBorder: "#3b2031",
+      accent: "#f48fb1", glow: "rgba(244,143,177,.18)",
+      shellBg: "#0e070c", shellElevated: "#190d15", shellSidebar: "#150a11"
+    },
+    red: {
+      name: "Crimson Pulse",
+      pill: "/hening/pills/pills-red.webp",
+      bg: "#130a0d", surface: "#1e1015", border: "#4f2632", cardBorder: "#3d1e27",
+      accent: "#ff758f", glow: "rgba(255,117,143,.18)",
+      shellBg: "#0f070a", shellElevated: "#1a0c10", shellSidebar: "#160a0e"
+    },
+    blue: {
+      name: "Sapphire Crystal",
+      pill: "/hening/pills/pills-blue.webp",
+      bg: "#08101c", surface: "#0f1a2c", border: "#264066", cardBorder: "#1b2e4b",
+      accent: "#64b5f6", glow: "rgba(100,181,246,.18)",
+      shellBg: "#060c16", shellElevated: "#0c1626", shellSidebar: "#09111e"
+    },
+    green: {
+      name: "Emerald Wave",
+      pill: "/hening/pills/pills-green.webp",
+      bg: "#08130e", surface: "#102018", border: "#254d3a", cardBorder: "#1b382a",
+      accent: "#1ed760", glow: "rgba(30,215,96,.18)",
+      shellBg: "#060e0a", shellElevated: "#0d1b14", shellSidebar: "#0a150f"
+    }
+  };
+
+  function loadTheme() {
+    try {
+      var t = window.localStorage.getItem(THEME_KEY);
+      if (t && THEMES[t]) return t;
+    } catch (e) {}
+    return "pink";
+  }
+
+  var currentTheme = loadTheme();
+
+  function setTheme(id) {
+    if (!THEMES[id]) return;
+    currentTheme = id;
+    try { window.localStorage.setItem(THEME_KEY, id); } catch (e) {}
+    applyThemeCss();
+    var p = document.getElementById(PANEL_ID);
+    if (p) {
+      var dots = p.querySelectorAll(".hw-dot");
+      for (var i = 0; i < dots.length; i++) {
+        dots[i].setAttribute("aria-pressed", dots[i].getAttribute("data-theme") === id ? "true" : "false");
+      }
+    }
+  }
+
+  function applyThemeCss() {
+    var t = THEMES[currentTheme] || THEMES.pink;
+    var old = document.getElementById("hening-theme-css");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var s = document.createElement("style");
+    s.id = "hening-theme-css";
+    s.textContent = [
+      ":root{--hw-bg:" + t.bg + ";--hw-surface:" + t.surface + ";--hw-border:" + t.border + ";--hw-card-border:" + t.cardBorder + ";--hw-accent:" + t.accent + ";--hw-glow:" + t.glow + ";" +
+        "--background-base:" + t.shellBg + " !important;--background-elevated-base:" + t.shellElevated + " !important;--background-tinted-base:rgba(255,255,255,.06) !important;--spice-main:" + t.shellBg + " !important;--spice-sidebar:" + t.shellSidebar + " !important}",
+      ".Root__main-view,.main-view-container{background-color:" + t.shellBg + " !important}",
+      ".Root__nav-bar,.LayoutResizer__resize-bar~div{background-color:" + t.shellSidebar + " !important}",
+      "#" + CHIP_ID + "{position:relative;display:inline-flex;align-items:center;justify-content:center;width:112px;height:32px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.18);background-color:" + t.surface + ";background-image:url('" + t.pill + "');background-size:100% 100%;background-position:center;background-repeat:no-repeat;box-shadow:0 2px 10px rgba(0,0,0,.35);transition:filter .15s ease,transform .12s ease}",
+      "#" + CHIP_ID + ":hover{filter:brightness(1.14);transform:translateY(-1px)}"
+    ].join("\n");
+    document.head.appendChild(s);
+  }
 
   if (window.__heningWrappedLoaded) return;
   window.__heningWrappedLoaded = true;
@@ -331,35 +404,40 @@
       // memakai minmax(0,...) supaya isi kartu memotong diri sendiri, bukan
       // mendorong panel jadi panjang ke bawah.
       P + "{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(0,0,0,.74)}",
-      P + " .hw-box{position:relative;box-sizing:border-box;display:grid;grid-template-rows:auto auto auto;gap:12px;width:min(1040px,96vw);max-height:min(92vh,760px);background:#0b0b0b;color:#fff;border:1px solid #4a4a4a;border-radius:18px;padding:20px 22px;box-shadow:0 24px 70px rgba(0,0,0,.7);font-family:'Spotify Mix UI',Segoe UI,sans-serif;overflow:hidden}",
-      // Satu-satunya glow di panel, dipakai sebagai tanda identitas Wrapped
-      // (rujukan desainnya memang begitu), bukan hiasan di semua elemen.
-      P + " .hw-box::before{content:'';position:absolute;right:-150px;top:-170px;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,rgba(30,215,96,.16),rgba(30,215,96,0) 70%);pointer-events:none}",
+      P + " .hw-box{position:relative;box-sizing:border-box;display:grid;grid-template-rows:auto auto auto;gap:12px;width:min(1040px,96vw);max-height:min(92vh,760px);background:var(--hw-bg,#0b0b0b);color:#fff;border:1px solid var(--hw-border,#4a4a4a);border-radius:18px;padding:20px 22px;box-shadow:0 24px 70px rgba(0,0,0,.75);font-family:'Spotify Mix UI',Segoe UI,sans-serif;overflow:hidden}",
+      // Satu-satunya glow di panel, mengikuti warna tema aktif.
+      P + " .hw-box::before{content:'';position:absolute;right:-150px;top:-170px;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,var(--hw-glow,rgba(30,215,96,.16)),transparent 70%);pointer-events:none}",
       P + " button{font-family:inherit;cursor:pointer}",
       P + " .hw-top{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:14px;min-height:0}",
       P + " .hw-id{display:flex;flex-direction:column;min-width:0;padding-top:2px}",
       P + " .hw-brand{color:#b3b3b3;font-size:11px;letter-spacing:.02em}",
       P + " h2{margin:2px 0 0;line-height:.92;letter-spacing:-.045em;font-weight:800}",
       P + " .hw-word{display:block;font-size:clamp(30px,4.4vw,52px)}",
-      P + " .hw-year{display:block;color:#1ed760;font-size:clamp(34px,5.2vw,62px)}",
-      P + " .hw-sub{color:#8f8f8f;font-size:11.5px;line-height:1.5;margin-top:auto;padding-top:10px}",
-      P + " .hw-tabs{display:flex;gap:7px;margin-top:12px}",
-      P + " .hw-tab{background:#1c1c1c;color:#eaeaea;border:1px solid #2e2e2e;border-radius:999px;padding:5px 13px;font-size:12px}",
+      P + " .hw-year{display:block;color:var(--hw-accent,#1ed760);font-size:clamp(34px,5.2vw,62px)}",
+      P + " .hw-sub{color:#9a9a9a;font-size:11.5px;line-height:1.5;margin-top:auto;padding-top:10px}",
+      P + " .hw-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;flex-wrap:wrap}",
+      P + " .hw-tabs{display:flex;gap:7px}",
+      P + " .hw-tab{background:var(--hw-surface,#1c1c1c);color:#eaeaea;border:1px solid var(--hw-card-border,#2e2e2e);border-radius:999px;padding:5px 13px;font-size:12px}",
       P + " .hw-tab[aria-pressed='true']{background:#fff;color:#111;border-color:#fff;font-weight:600}",
+      P + " .hw-dots{display:flex;align-items:center;gap:6px}",
+      P + " .hw-dot{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.25);padding:0;transition:transform .12s ease,border-color .12s ease}",
+      P + " .hw-dot:hover{transform:scale(1.15)}",
+      P + " .hw-dot[aria-pressed='true']{border-color:#fff;transform:scale(1.15);box-shadow:0 0 0 2px rgba(255,255,255,.2)}",
       P + " .hw-close{position:absolute;top:8px;right:10px;display:flex;align-items:center;justify-content:center;width:34px;height:34px;background:none;border:0;color:#9a9a9a;font-size:22px;line-height:1;border-radius:9px;z-index:2}",
       P + " .hw-close:hover{color:#fff}",
-      P + " .hw-hero{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0;background:#181818;border:1px solid #3f3f3f;border-radius:16px;padding:15px 18px;overflow:hidden}",
+      P + " .hw-hero{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0;background:var(--hw-surface,#181818);border:1px solid var(--hw-card-border,#3f3f3f);border-radius:16px;padding:15px 18px;overflow:hidden}",
       P + " .hw-hero-lab{display:flex;align-items:center;gap:7px;color:#a7a7a7;font-size:12px}",
       P + " .hw-hero-lab svg{flex:0 0 auto;width:14px;height:14px}",
       P + " .hw-hero-val{font-size:clamp(24px,3.2vw,40px);font-weight:700;letter-spacing:-.03em;line-height:1.06;text-wrap:balance}",
       // Batang equalizer ini bukan hiasan: 24 batang = menit dengar per jam,
       // jadi grafiknya sekaligus menjawab "kapan aku paling sering dengar".
       P + " .hw-eq{margin-top:auto;display:flex;align-items:flex-end;gap:3px;height:52px}",
-      P + " .hw-eq span{flex:1;background:#2f2f2f;border-radius:2px;min-height:3px}",
-      P + " .hw-eq span.on{background:#1ed760}",
+      P + " .hw-eq span{flex:1;background:rgba(255,255,255,.14);border-radius:2px;min-height:3px}",
+      P + " .hw-eq span.on{background:var(--hw-accent,#1ed760)}",
       P + " .hw-eq-cap{display:flex;justify-content:space-between;color:#8a8a8a;font-size:10px;margin-top:2px}",
       P + " .hw-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;min-height:0}",
-      P + " .hw-card{display:flex;flex-direction:column;min-height:0;min-width:0;background:#181818;border:1px solid #3f3f3f;border-radius:16px;padding:14px 15px;overflow:hidden}",
+      P + " .hw-card{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--hw-surface,#181818);border:1px solid var(--hw-card-border,#3f3f3f);border-radius:16px;padding:14px 15px;overflow:hidden}",
+      P + " .hw-card::before{content:'';position:absolute;top:0;left:15px;width:22px;height:3px;border-radius:0 0 3px 3px;background:var(--hw-accent,#1ed760)}",
       P + " .hw-card-h{display:flex;align-items:center;gap:8px;flex:0 0 auto}",
       P + " .hw-card-h svg{flex:0 0 auto;width:15px;height:15px}",
       P + " .hw-card-h h3{margin:0;font-size:12.5px;font-weight:600;color:#fff;letter-spacing:0}",
@@ -628,6 +706,13 @@
       ? esc(words.slice(0, -2).join(" ")) + "<br>" + esc(words.slice(-2).join(" "))
       : esc(totalTxt);
 
+    var dotsHtml = "";
+    var tKeys = ["pink", "red", "blue", "green"];
+    for (var ti = 0; ti < tKeys.length; ti++) {
+      var tk = tKeys[ti];
+      dotsHtml += '<button class="hw-dot" type="button" data-theme="' + tk + '" aria-label="Tema ' + esc(THEMES[tk].name) + '" title="' + esc(THEMES[tk].name) + '" aria-pressed="' + (currentTheme === tk) + '" style="background:' + THEMES[tk].accent + '"></button>';
+    }
+
     box.innerHTML =
       '<button class="hw-close" type="button" aria-label="Tutup rekap">\u00d7</button>' +
       '<div class="hw-top">' +
@@ -635,9 +720,12 @@
           '<div class="hw-brand">Spotify</div>' +
           '<h2><span class="hw-word">Wrapped</span><span class="hw-year">' + new Date().getFullYear() + '</span></h2>' +
           '<div class="hw-sub">Dihitung di perangkat ini ' + esc(sinceTxt) + '.<br>Angka milikmu, disimpan lokal.</div>' +
-          '<div class="hw-tabs" role="group" aria-label="Rentang waktu">' +
-            '<button class="hw-tab" type="button" data-range="all" aria-pressed="' + (currentRange === "all") + '">Semua</button>' +
-            '<button class="hw-tab" type="button" data-range="year" aria-pressed="' + (currentRange === "year") + '">Tahun ' + new Date().getFullYear() + '</button>' +
+          '<div class="hw-controls">' +
+            '<div class="hw-tabs" role="group" aria-label="Rentang waktu">' +
+              '<button class="hw-tab" type="button" data-range="all" aria-pressed="' + (currentRange === "all") + '">Semua</button>' +
+              '<button class="hw-tab" type="button" data-range="year" aria-pressed="' + (currentRange === "year") + '">Tahun ' + new Date().getFullYear() + '</button>' +
+            '</div>' +
+            '<div class="hw-dots" role="group" aria-label="Pilih tema">' + dotsHtml + '</div>' +
           '</div>' +
         '</div>' +
         '<div class="hw-hero">' +
@@ -671,6 +759,12 @@
         currentRange = ev.currentTarget.getAttribute("data-range");
         renderPanel(box);
         if (apiTop) fillMissingVisibleArt(box);
+      });
+    }
+    var dots = box.querySelectorAll(".hw-dot");
+    for (var d = 0; d < dots.length; d++) {
+      dots[d].addEventListener("click", function (ev) {
+        setTheme(ev.currentTarget.getAttribute("data-theme"));
       });
     }
     box.querySelector(".hw-reset").addEventListener("click", function () {
@@ -775,7 +869,7 @@
     chip.removeAttribute("data-active");
     var kids = chip.querySelectorAll("span");
     for (var k = kids.length - 1; k >= 0; k--) kids[k].parentNode.removeChild(kids[k]);
-    chip.textContent = "Wrapped";
+    chip.textContent = "";
     chip.addEventListener("click", function (e) {
       e.preventDefault();
       e.stopPropagation();
@@ -1110,7 +1204,8 @@
     useToken: function (t) { setToken(t); return !!token; },
     _tok: function () { return token; },
     tokenLen: function () { return token ? token.length : 0; },
-    loadTop: function () { apiTried = false; apiLoading = false; loadApiOnce(document.querySelector(".hw-box")); }
+    loadTop: function () { apiTried = false; apiLoading = false; loadApiOnce(document.querySelector(".hw-box")); },
+    theme: function (id) { if (id) setTheme(id); return currentTheme; }
   };
 
   // ---------- boot ----------
@@ -1137,6 +1232,7 @@
 
   function boot() {
     try {
+      applyThemeCss();
       window.setInterval(tick, 1000);
       var tries = 0;
       ensureChip();
