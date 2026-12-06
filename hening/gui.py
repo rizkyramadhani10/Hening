@@ -49,6 +49,7 @@ class App(tk.Tk):
         self.geometry("660x700")
         self.minsize(620, 560)
         self.configure(bg=BG)
+        self._set_icon()
         self._busy = False
         self._refreshing = False
         self._closing = False
@@ -66,6 +67,17 @@ class App(tk.Tk):
         # A memory patch dies with the process, so every Spotify restart needs
         # a re-apply. Do it on open, silently, before the user sees an ad.
         self.after(250, self._auto_native)
+
+    def _set_icon(self) -> None:
+        try:
+            from pathlib import Path
+
+            logo = Path(__file__).resolve().parent.parent / "assets" / "logo.png"
+            if logo.is_file():
+                self._icon_img = tk.PhotoImage(file=str(logo))
+                self.iconphoto(True, self._icon_img)
+        except Exception:
+            pass
 
     def _auto_native(self) -> None:
         try:
