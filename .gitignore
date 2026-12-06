@@ -4,3 +4,4 @@ build/
 dist/
 *.spa.tmp
 .hening.json
+.env
