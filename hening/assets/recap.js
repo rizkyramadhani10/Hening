@@ -1659,7 +1659,7 @@
         ensureAmbient();
         ensureMeaningBtn();
         if ((document.getElementById(CHIP_ID) && document.getElementById("hening-ambient") && document.getElementById(MEANING_BTN_ID)) || tries > 240) window.clearInterval(iv);
-      }, 500);
+      }, 250);
       // 90 detik tanpa chip berarti jalur chip gagal; pasang tombol cadangan.
       window.setTimeout(function () {
         if (!document.getElementById(CHIP_ID)) ensureFly();
@@ -1669,6 +1669,7 @@
     }
   }
 
+  try { if (document.head) applyThemeCss(); } catch (e) {}
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })();

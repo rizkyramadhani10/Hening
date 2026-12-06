@@ -389,6 +389,34 @@ rpc.exports = {
   },
   // Counts how often the ad-slot predicate is consulted, so a caller can prove
   // the hook is live instead of trusting a byte comparison.
+  waitapply: function (plan, timeoutMs) {
+    var t0 = Date.now();
+    var mappedAt = 0;
+    return new Promise(function (resolve, reject) {
+      function step() {
+        var m = Process.findModuleByName('__DLL__');
+        if (m) {
+          if (!mappedAt) mappedAt = Date.now();
+          // Tunggu ~450ms setelah Spotify.dll pertama kali dipetakan supaya
+          // remapping/WinVerifyTrust awal selesai dan patch tidak tertimpa balik.
+          if (Date.now() - mappedAt >= 450) {
+            try {
+              var done = rpc.exports.apply(plan);
+              var state = rpc.exports.verify(plan);
+              resolve({ done: done, state: state });
+            } catch (e) { reject(e); }
+            return;
+          }
+        }
+        if (Date.now() - t0 > (timeoutMs || 12000)) {
+          reject(new Error('__DLL__ not mapped'));
+          return;
+        }
+        setTimeout(step, 25);
+      }
+      step();
+    });
+  },
   watch: function (plan, seconds) {
     var m = mod();
     var hits = 0;
@@ -415,6 +443,12 @@ def _frida():
 
 
 def _pid() -> int | None:
+    try:
+        from .agent import _pid as agent_pid
+
+        return agent_pid()
+    except Exception:
+        pass
     out = subprocess.run(
         ["tasklist", "/FI", "IMAGENAME eq Spotify.exe", "/FO", "CSV", "/NH"],
         capture_output=True,
@@ -439,9 +473,27 @@ def _dll_path() -> Path:
     return p
 
 
+def _plan_cache_path() -> Path:
+    import os
+
+    base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+    return Path(base) / "Hening" / "plan_cache.json"
+
+
 def build_plan() -> dict[str, Any]:
-    """Locate every patch site in the on-disk DLL (which stays untouched)."""
-    raw = _dll_path().read_bytes()
+    """Locate every patch site in the on-disk DLL (cached by size + mtime_ns)."""
+    p = _dll_path()
+    st = p.stat()
+    cache_p = _plan_cache_path()
+    try:
+        if cache_p.is_file():
+            cached = json.loads(cache_p.read_text(encoding="utf-8"))
+            if cached.get("size") == st.st_size and cached.get("mtime_ns") == st.st_mtime_ns:
+                return {"plan": cached["plan"], "sites": cached["sites"]}
+    except Exception:
+        pass
+
+    raw = p.read_bytes()
     sites = locate(raw)
     plan: dict[str, Any] = {}
     if sites["slots"]:
@@ -458,6 +510,14 @@ def build_plan() -> dict[str, Any]:
         }
     if sites["gabo"]:
         plan["gabo"] = [{"rva": g["rva"]} for g in sites["gabo"] if g["rva"]]
+    try:
+        cache_p.parent.mkdir(parents=True, exist_ok=True)
+        cache_p.write_text(
+            json.dumps({"size": st.st_size, "mtime_ns": st.st_mtime_ns, "plan": plan, "sites": sites}),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
     return {"plan": plan, "sites": sites}
 
 

@@ -110,9 +110,14 @@ def launch() -> int:
             return 1
         return 0
 
-    import frida
+    from . import native
 
     t0 = time.time()
+    # Siapkan plan dari cache sebelum spawn (~1ms) supaya hanya butuh 1 sesi Frida.
+    built = native.build_plan()
+    plan = built["plan"]
+    frida = native._frida()
+
     argv = [str(exe)]
     # A remote debugging port is a hole in the app; never on by default. The
     # test harness sets HENING_CDP=1 to observe playback over CDP.
@@ -128,27 +133,17 @@ def launch() -> int:
     session = None
     try:
         session = frida.attach(pid)
-        script = session.create_script(
-            "rpc.exports.modbase = function(){"
-            "  try { return Process.getModuleByName('Spotify.dll').base.toString(); }"
-            "  catch(e) { return null; }"
-            "};"
-        )
+        script = session.create_script(native.AGENT.replace("__DLL__", native.DLL))
         script.load()
         frida.resume(pid)
-        if not _wait_module(script, time.time() + MODULE_WAIT):
-            _log(f"launch: Spotify.dll tidak muncul dalam {MODULE_WAIT}s")
-            return 1
-        # Module is mapped. Patch through the normal path, which attaches its
-        # own session; detach ours first so two sessions never coexist.
-        session.detach()
-        session = None
-        res = _apply_live(pid)
+        out = script.exports_sync.waitapply(plan, int(MODULE_WAIT * 1000))
+        done = (out or {}).get("done") or []
+        state = (out or {}).get("state") or {}
         dt = time.time() - t0
-        if res.get("ok"):
+        if done:
             _log(
-                f"launch: patched {len(res['applied'])} sites "
-                f"slot={res['state'].get('slots')} in {dt:.2f}s"
+                f"launch: patched {len(done)} sites "
+                f"slot={state.get('slots')} in {dt:.2f}s"
             )
             return 0
         _log(f"launch: 0 sites matched in {dt:.2f}s (DLL version changed?)")
