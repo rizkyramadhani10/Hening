@@ -101,13 +101,15 @@ def launch() -> int:
 
     pid = _pid()
     if pid:
-        # Already open: just patch the live process.
+        # Already open (or minimized to tray / still shutting down): patch the
+        # live process AND invoke Spotify.exe so its single-instance IPC brings
+        # the window up or spawns cleanly if the old PID was exiting.
         try:
             res = _apply_live(pid)
             _log(f"launch: attach existing pid={pid} applied={len(res.get('applied', []))}")
         except Exception as exc:
             _log(f"launch: gagal patch proses lama ({exc})")
-            return 1
+        subprocess.Popen([str(exe)], close_fds=True, creationflags=NOWIN)
         return 0
 
     from . import native
