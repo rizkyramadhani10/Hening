@@ -183,7 +183,17 @@
       ".hm-link{color:var(--hw-accent,#1ed760);text-decoration:none;font-weight:600}",
       ".hm-link:hover{text-decoration:underline}",
       ".hm-tok-in{width:100%;box-sizing:border-box;margin-top:8px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);color:#fff;font-size:12px}",
-      ".hm-tok-btn{margin-top:8px;padding:6px 12px;border-radius:999px;border:0;background:var(--hw-accent,#1ed760);color:#0b0b0b;font-weight:700;font-size:11.5px;cursor:pointer}"
+      ".hm-tok-btn{margin-top:8px;padding:6px 12px;border-radius:999px;border:0;background:var(--hw-accent,#1ed760);color:#0b0b0b;font-weight:700;font-size:11.5px;cursor:pointer}",
+      // Visualizer tipis di halaman lirik bawaan (mengikuti warna latar cover Spotify)
+      "@keyframes hwLyRipple{0%{transform:translate(-50%,-50%) scale(.35);opacity:0}25%{opacity:.32}100%{transform:translate(-50%,-50%) scale(1.45);opacity:0}}",
+      "@keyframes hwLyFloat{0%{transform:translate3d(0,18px,0) scale(.8);opacity:0}25%{opacity:.45}75%{opacity:.35}100%{transform:translate3d(14px,-42px,0) scale(1.1);opacity:0}}",
+      "#hw-lyrics-viz{position:fixed;top:64px;bottom:88px;left:0;right:0;pointer-events:none;z-index:5;overflow:hidden}",
+      ".hw-ly-rp{position:absolute;left:72%;top:48%;width:520px;height:520px;border-radius:50%;border:1px solid rgba(255,255,255,.22);background:radial-gradient(circle,rgba(255,255,255,.07) 0%,transparent 65%);animation:hwLyRipple 11s ease-out infinite;will-change:transform,opacity}",
+      ".hw-ly-rp.r2{width:680px;height:680px;animation-duration:14s;animation-delay:-4.5s}",
+      ".hw-ly-rp.r3{left:24%;top:62%;width:440px;height:440px;animation-duration:16s;animation-delay:-8s}",
+      ".hw-ly-pt{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.65) 0%,rgba(255,255,255,0) 70%);animation:hwLyFloat 10s ease-in-out infinite;will-change:transform,opacity}",
+      "body.hw-paused .hw-ly-rp,body.hw-paused .hw-ly-pt,#hw-lyrics-viz.paused .hw-ly-rp,#hw-lyrics-viz.paused .hw-ly-pt{animation-play-state:paused}",
+      "@media (prefers-reduced-motion:reduce){.hw-ly-rp,.hw-ly-pt{animation:none}}"
     ].join("\n");
     document.head.appendChild(s);
   }
@@ -405,6 +415,7 @@
     if (fx1) {
       if (playing === true || (last.pos >= 0 && t.pos > last.pos)) fx1.classList.add("playing");
     }
+    syncLyricsViz(playing);
     if (document.getElementById(MEANING_PANEL_ID)) {
       var mm = readMeta();
       var mk = mm && mm.title ? ((mm.artist ? mm.artist + " · " : "") + mm.title) : "";
@@ -939,6 +950,39 @@
     }
   }
 
+  // ---------- Visualizer tipis di halaman lirik bawaan ----------
+  function ensureLyricsViz() {
+    var line = document.querySelector('[data-testid="lyrics-line"]');
+    var ex = document.getElementById("hw-lyrics-viz");
+    if (!line || !line.parentNode) {
+      if (ex && ex.parentNode) ex.parentNode.removeChild(ex);
+      return null;
+    }
+    if (ex && ex.isConnected) return ex;
+    var v = document.createElement("div");
+    v.id = "hw-lyrics-viz";
+    v.setAttribute("aria-hidden", "true");
+    var pts = [
+      [16, 28, 8, 11, 0], [28, 74, 6, 13, -3.2], [44, 22, 7, 12, -5.8],
+      [62, 66, 9, 10, -2.1], [76, 32, 7, 14, -6.5], [84, 58, 10, 11, -1.4],
+      [54, 82, 6, 15, -4.7], [88, 24, 8, 12, -8.2], [22, 52, 7, 13, -7.1],
+      [70, 78, 6, 12, -3.9]
+    ];
+    var html = '<div class="hw-ly-rp"></div><div class="hw-ly-rp r2"></div><div class="hw-ly-rp r3"></div>';
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i];
+      html += '<span class="hw-ly-pt" style="left:' + p[0] + '%;top:' + p[1] + '%;width:' + p[2] + 'px;height:' + p[2] + 'px;animation-duration:' + p[3] + 's;animation-delay:' + p[4] + 's"></span>';
+    }
+    v.innerHTML = html;
+    document.body.appendChild(v);
+    return v;
+  }
+
+  function syncLyricsViz(playing) {
+    var v = ensureLyricsViz();
+    if (v) v.classList.toggle("paused", playing === false);
+  }
+
   // ---------- Makna Lagu (Genius API langsung, tanpa backend & tanpa AI) ----------
   var MEANING_PANEL_ID = "hening-meaning-panel";
   var MEANING_BTN_ID = "hening-meaning-btn";
@@ -1199,9 +1243,11 @@
     var root = document.querySelector(".xCEkyVpabf3oVGmFQVej") || document.body;
     var pending = null;
     chipObserver = new MutationObserver(function () {
-      if (document.getElementById(CHIP_ID) && document.getElementById("hening-ambient") && document.getElementById(MEANING_BTN_ID)) return;
+      var hasLy = !!document.querySelector('[data-testid="lyrics-line"]');
+      var hasViz = !!document.getElementById("hw-lyrics-viz");
+      if (document.getElementById(CHIP_ID) && document.getElementById("hening-ambient") && document.getElementById(MEANING_BTN_ID) && hasLy === hasViz) return;
       if (pending) return;
-      pending = window.setTimeout(function () { pending = null; ensureChip(); ensureAmbient(); ensureMeaningBtn(); }, 350);
+      pending = window.setTimeout(function () { pending = null; ensureChip(); ensureAmbient(); ensureMeaningBtn(); ensureLyricsViz(); }, 350);
     });
     chipObserver.observe(root, { childList: true, subtree: true });
   }
