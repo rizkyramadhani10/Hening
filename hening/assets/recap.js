@@ -161,7 +161,29 @@
       "body.hw-paused .hw-orb,body.hw-paused .hw-sp,body.hw-paused #hw-pb-fx i{animation-play-state:paused}",
       "@media (prefers-reduced-motion:reduce){.hw-orb,.hw-sp,#hw-pb-fx i{animation:none}}",
       "#" + CHIP_ID + "{position:relative;display:inline-flex;align-items:center;justify-content:center;width:112px;height:32px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.22);background-color:var(--hw-surface);background-image:var(--hw-pill-img);background-size:100% 100%;background-position:center;background-repeat:no-repeat;box-shadow:0 2px 12px var(--hw-glow)}",
-      "#" + CHIP_ID + ":hover{filter:brightness(1.14);transform:translateY(-1px)}"
+      "#" + CHIP_ID + ":hover{filter:brightness(1.14);transform:translateY(-1px)}",
+      // Tombol & panel Makna Lagu (Genius API)
+      "#hening-meaning-btn{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;margin-right:4px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:rgba(255,255,255,.86);font:600 11px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}",
+      "#hening-meaning-btn:hover,#hening-meaning-btn[aria-expanded='true']{background:rgba(255,255,255,.14);border-color:var(--hw-accent);color:var(--hw-accent)}",
+      "#hening-meaning-btn svg{width:13px;height:13px;flex:0 0 auto}",
+      "#hening-meaning-panel{position:fixed;right:18px;bottom:92px;z-index:2147482500;width:min(410px,92vw);max-height:min(62vh,520px);display:flex;flex-direction:column;background-color:var(--hw-bg,#120a10);background-image:linear-gradient(160deg,rgba(10,10,16,.52) 0%,rgba(8,8,14,.92) 70%),var(--hw-main-img,none);background-size:cover;background-position:center;color:#fff;border:1px solid var(--hw-border,#4a4a4a);border-radius:18px;box-shadow:0 22px 60px rgba(0,0,0,.78),inset 0 1px 0 rgba(255,255,255,.1);font-family:'Spotify Mix UI',Segoe UI,sans-serif;overflow:hidden;animation:hwPopIn .22s cubic-bezier(.2,.9,.3,1)}",
+      ".hm-head{display:flex;align-items:center;gap:11px;padding:14px 16px 11px;border-bottom:1px solid rgba(255,255,255,.09)}",
+      ".hm-art{width:40px;height:40px;border-radius:8px;object-fit:cover;background:rgba(255,255,255,.08);flex:0 0 auto;border:1px solid rgba(255,255,255,.14)}",
+      ".hm-meta{flex:1;min-width:0}",
+      ".hm-tag{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--hw-accent,#1ed760)}",
+      ".hm-title{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}",
+      ".hm-artist{font-size:12px;color:rgba(255,255,255,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+      ".hm-close{width:28px;height:28px;border-radius:999px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.06);color:rgba(255,255,255,.72);font-size:18px;line-height:1;cursor:pointer;flex:0 0 auto}",
+      ".hm-close:hover{background:rgba(255,255,255,.14);color:#fff}",
+      ".hm-body{padding:13px 16px;overflow-y:auto;font-size:13px;line-height:1.58;color:rgba(255,255,255,.88)}",
+      ".hm-body p{margin:0 0 10px}",
+      ".hm-body p:last-child{margin-bottom:0}",
+      ".hm-muted{color:rgba(255,255,255,.56);font-size:12.5px;line-height:1.5}",
+      ".hm-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;border-top:1px solid rgba(255,255,255,.09);font-size:11px;color:rgba(255,255,255,.55)}",
+      ".hm-link{color:var(--hw-accent,#1ed760);text-decoration:none;font-weight:600}",
+      ".hm-link:hover{text-decoration:underline}",
+      ".hm-tok-in{width:100%;box-sizing:border-box;margin-top:8px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);color:#fff;font-size:12px}",
+      ".hm-tok-btn{margin-top:8px;padding:6px 12px;border-radius:999px;border:0;background:var(--hw-accent,#1ed760);color:#0b0b0b;font-weight:700;font-size:11.5px;cursor:pointer}"
     ].join("\n");
     document.head.appendChild(s);
   }
@@ -382,6 +404,11 @@
     var fx1 = ensurePbFx();
     if (fx1) {
       if (playing === true || (last.pos >= 0 && t.pos > last.pos)) fx1.classList.add("playing");
+    }
+    if (document.getElementById(MEANING_PANEL_ID)) {
+      var mm = readMeta();
+      var mk = mm && mm.title ? ((mm.artist ? mm.artist + " · " : "") + mm.title) : "";
+      if (mk && mk !== lastMeaningKey) openMeaningPanel();
     }
     if (last.pos >= 0 && t.pos > last.pos) {
       var dt = (t.pos - last.pos) * 1000;
@@ -912,6 +939,198 @@
     }
   }
 
+  // ---------- Makna Lagu (Genius API langsung, tanpa backend & tanpa AI) ----------
+  var MEANING_PANEL_ID = "hening-meaning-panel";
+  var MEANING_BTN_ID = "hening-meaning-btn";
+  var MEANING_CACHE_KEY = "hening.meaning.v1";
+  var GENIUS_TOK_KEY = "hening.genius.token";
+  var lastMeaningKey = "";
+
+  function getGeniusToken() {
+    if (window.__heningGeniusToken) return String(window.__heningGeniusToken);
+    try { return window.localStorage.getItem(GENIUS_TOK_KEY) || ""; } catch (e) { return ""; }
+  }
+
+  function readMeaningCache() {
+    try {
+      var raw = window.localStorage.getItem(MEANING_CACHE_KEY);
+      var d = raw ? JSON.parse(raw) : {};
+      return d && typeof d === "object" ? d : {};
+    } catch (e) { return {}; }
+  }
+
+  function writeMeaningCache(key, val) {
+    try {
+      var c = readMeaningCache();
+      c[key] = val;
+      var keys = Object.keys(c);
+      if (keys.length > 60) delete c[keys[0]];
+      window.localStorage.setItem(MEANING_CACHE_KEY, JSON.stringify(c));
+    } catch (e) {}
+  }
+
+  function cleanSearchTitle(s) {
+    return String(s || "").split(" - ")[0].replace(/\s*\([^)]*\)/g, "").replace(/\s*\[[^\]]*\]/g, "").trim() || String(s || "");
+  }
+
+  function fetchGeniusMeaning(artist, title) {
+    var tok = getGeniusToken();
+    if (!tok) return Promise.resolve({ noToken: true });
+    var key = artKey((artist ? artist + " · " : "") + title);
+    var cache = readMeaningCache();
+    if (cache[key]) return Promise.resolve(cache[key]);
+
+    var q = cleanSearchTitle(title) + (artist ? " " + artist.split(",")[0].trim() : "");
+    return realFetch("https://api.genius.com/search?q=" + encodeURIComponent(q) + "&access_token=" + encodeURIComponent(tok))
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        var hits = j && j.response && j.response.hits;
+        if (!hits || !hits.length) return { empty: true };
+        var wantA = artist ? artKey(artist.split(",")[0]) : "";
+        var pick = hits[0].result;
+        if (wantA) {
+          for (var i = 0; i < Math.min(5, hits.length); i++) {
+            var res = hits[i] && hits[i].result;
+            var pa = res && res.primary_artist && artKey(res.primary_artist.name || "");
+            if (pa && (pa.indexOf(wantA) >= 0 || wantA.indexOf(pa) >= 0)) { pick = res; break; }
+          }
+        }
+        if (!pick || !pick.id) return { empty: true };
+        return realFetch("https://api.genius.com/songs/" + pick.id + "?text_format=plain&access_token=" + encodeURIComponent(tok))
+          .then(function (r2) { return r2.ok ? r2.json() : null; })
+          .then(function (sdata) {
+            var song = sdata && sdata.response && sdata.response.song;
+            if (!song) return { empty: true };
+            var desc = (song.description && song.description.plain) || "";
+            if (!desc || desc === "?" || desc.indexOf("hasn't been added") >= 0) desc = "";
+            var out = {
+              title: song.title || title,
+              artist: (song.primary_artist && song.primary_artist.name) || artist,
+              desc: desc.trim(),
+              url: song.url || "",
+              release: song.release_date_for_display || ""
+            };
+            writeMeaningCache(key, out);
+            return out;
+          });
+      })
+      .catch(function () { return { err: true }; });
+  }
+
+  function renderMeaningBody(panel, meta, data) {
+    var body = panel.querySelector(".hm-body");
+    var foot = panel.querySelector(".hm-foot");
+    if (!body || !foot) return;
+    if (data && data.loading) {
+      body.innerHTML = '<div class="hm-muted">Mencari makna lagu di Genius...</div>';
+      foot.innerHTML = '<span>Genius API</span>';
+      return;
+    }
+    if (data && data.noToken) {
+      body.innerHTML = '<div class="hm-muted">Masukkan Genius Client Access Token sekali saja (disimpan lokal di perangkat ini):</div>' +
+        '<input class="hm-tok-in" type="password" placeholder="Paste Client Access Token">' +
+        '<button class="hm-tok-btn" type="button">Simpan &amp; Muat</button>';
+      foot.innerHTML = '<a class="hm-link" href="https://genius.com/api-clients" target="_blank" rel="noopener">Buat token gratis ↗</a>';
+      body.querySelector(".hm-tok-btn").addEventListener("click", function () {
+        var val = (body.querySelector(".hm-tok-in").value || "").trim();
+        if (!val) return;
+        try { window.localStorage.setItem(GENIUS_TOK_KEY, val); } catch (e) {}
+        loadMeaningInto(panel, meta);
+      });
+      return;
+    }
+    if (!data || data.err) {
+      body.innerHTML = '<div class="hm-muted">Gagal menghubungi Genius. Cek koneksi atau token kamu.</div>';
+      foot.innerHTML = '<span>Genius API</span>';
+      return;
+    }
+    if (data.empty || !data.desc) {
+      body.innerHTML = '<div class="hm-muted">Belum ada catatan makna untuk lagu ini di Genius.</div>';
+      foot.innerHTML = data.url ? '<a class="hm-link" href="' + esc(data.url) + '" target="_blank" rel="noopener">Cek halaman Genius ↗</a>' : '<span>Genius</span>';
+      return;
+    }
+    var paras = data.desc.split(/\n{2,}/).filter(function (x) { return x.trim(); });
+    var html = "";
+    for (var i = 0; i < paras.length; i++) html += "<p>" + esc(paras[i].trim()) + "</p>";
+    body.innerHTML = html;
+    foot.innerHTML = '<span>' + (data.release ? 'Rilis ' + esc(data.release) : 'Sumber: Genius') + '</span>' +
+      (data.url ? '<a class="hm-link" href="' + esc(data.url) + '" target="_blank" rel="noopener">Baca di Genius ↗</a>' : "");
+  }
+
+  function loadMeaningInto(panel, meta) {
+    renderMeaningBody(panel, meta, { loading: true });
+    fetchGeniusMeaning(meta.artist, meta.title).then(function (res) {
+      if (!document.getElementById(MEANING_PANEL_ID)) return;
+      renderMeaningBody(panel, meta, res);
+    });
+  }
+
+  function closeMeaningPanel() {
+    var el = document.getElementById(MEANING_PANEL_ID);
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+    var btn = document.getElementById(MEANING_BTN_ID);
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+
+  function openMeaningPanel() {
+    var meta = readMeta();
+    var ex = document.getElementById(MEANING_PANEL_ID);
+    if (!ex) {
+      ex = document.createElement("div");
+      ex.id = MEANING_PANEL_ID;
+      ex.setAttribute("role", "dialog");
+      ex.setAttribute("aria-label", "Makna lagu");
+      document.body.appendChild(ex);
+    }
+    var btn = document.getElementById(MEANING_BTN_ID);
+    if (btn) btn.setAttribute("aria-expanded", "true");
+    if (!meta || !meta.title) {
+      ex.innerHTML = '<div class="hm-head"><div class="hm-meta"><div class="hm-tag">Makna Lagu</div><div class="hm-title">Belum ada lagu diputar</div></div>' +
+        '<button class="hm-close" type="button" aria-label="Tutup">\u00d7</button></div>' +
+        '<div class="hm-body"><div class="hm-muted">Putar satu lagu dulu untuk melihat ceritanya.</div></div><div class="hm-foot"><span>Genius</span></div>';
+      ex.querySelector(".hm-close").addEventListener("click", closeMeaningPanel);
+      return;
+    }
+    var key = (meta.artist ? meta.artist + " · " : "") + meta.title;
+    lastMeaningKey = key;
+    var art = readArt() || (state.art && (state.art[key] || state.art[meta.title])) || "";
+    ex.innerHTML =
+      '<div class="hm-head">' +
+        (art ? '<img class="hm-art" src="' + esc(art) + '" alt="">' : '<div class="hm-art"></div>') +
+        '<div class="hm-meta"><div class="hm-tag">Makna Lagu</div>' +
+          '<div class="hm-title">' + esc(meta.title) + '</div>' +
+          '<div class="hm-artist">' + esc(meta.artist || "Artis") + '</div></div>' +
+        '<button class="hm-close" type="button" aria-label="Tutup">\u00d7</button>' +
+      '</div>' +
+      '<div class="hm-body"></div><div class="hm-foot"></div>';
+    ex.querySelector(".hm-close").addEventListener("click", closeMeaningPanel);
+    loadMeaningInto(ex, meta);
+  }
+
+  function toggleMeaningPanel() {
+    if (document.getElementById(MEANING_PANEL_ID)) closeMeaningPanel();
+    else openMeaningPanel();
+  }
+
+  function ensureMeaningBtn() {
+    if (document.getElementById(MEANING_BTN_ID)) return;
+    var lyricsBtn = document.querySelector('[data-testid="lyrics-button"]');
+    if (!lyricsBtn || !lyricsBtn.parentNode) return;
+    var b = document.createElement("button");
+    b.id = MEANING_BTN_ID;
+    b.type = "button";
+    b.setAttribute("aria-label", "Makna lagu");
+    b.setAttribute("aria-expanded", "false");
+    b.title = "Makna lagu (Genius)";
+    b.innerHTML = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1l1.6 4.4L14 7l-4.4 1.6L8 13l-1.6-4.4L2 7l4.4-1.6z"/></svg><span>Makna</span>';
+    b.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleMeaningPanel();
+    });
+    lyricsBtn.parentNode.insertBefore(b, lyricsBtn);
+  }
+
   // ---------- chip di bar filter Home ----------
   var chipObserver = null;
 
@@ -980,9 +1199,9 @@
     var root = document.querySelector(".xCEkyVpabf3oVGmFQVej") || document.body;
     var pending = null;
     chipObserver = new MutationObserver(function () {
-      if (document.getElementById(CHIP_ID) && document.getElementById("hening-ambient")) return;
+      if (document.getElementById(CHIP_ID) && document.getElementById("hening-ambient") && document.getElementById(MEANING_BTN_ID)) return;
       if (pending) return;
-      pending = window.setTimeout(function () { pending = null; ensureChip(); ensureAmbient(); }, 350);
+      pending = window.setTimeout(function () { pending = null; ensureChip(); ensureAmbient(); ensureMeaningBtn(); }, 350);
     });
     chipObserver.observe(root, { childList: true, subtree: true });
   }
@@ -1290,7 +1509,8 @@
     _tok: function () { return token; },
     tokenLen: function () { return token ? token.length : 0; },
     loadTop: function () { apiTried = false; apiLoading = false; loadApiOnce(document.querySelector(".hw-box")); },
-    theme: function (id) { if (id) setTheme(id); return currentTheme; }
+    theme: function (id) { if (id) setTheme(id); return currentTheme; },
+    meaning: openMeaningPanel
   };
 
   // ---------- boot ----------
@@ -1363,12 +1583,14 @@
       var tries = 0;
       ensureChip();
       ensureAmbient();
+      ensureMeaningBtn();
       watchChips();
       var iv = window.setInterval(function () {
         tries++;
         ensureChip();
         ensureAmbient();
-        if (document.getElementById(CHIP_ID) && document.getElementById("hening-ambient") || tries > 240) window.clearInterval(iv);
+        ensureMeaningBtn();
+        if ((document.getElementById(CHIP_ID) && document.getElementById("hening-ambient") && document.getElementById(MEANING_BTN_ID)) || tries > 240) window.clearInterval(iv);
       }, 500);
       // 90 detik tanpa chip berarti jalur chip gagal; pasang tombol cadangan.
       window.setTimeout(function () {

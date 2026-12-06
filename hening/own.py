@@ -774,6 +774,23 @@ def patch_recap(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
         log.append("recap: assets/recap.js tidak ada, dilewati")
         return
     body = src.read_text(encoding="utf-8")
+    # Jika user punya Genius Client Access Token lokal, tanam hanya ke bundle terpasang (tidak masuk git).
+    gtok = ""
+    for cand in (
+        Path(r"D:\genius_secret.txt"),
+        Path.home() / "AppData" / "Roaming" / "Hening" / "genius_token.txt",
+    ):
+        if cand.is_file():
+            raw = cand.read_text(encoding="utf-8", errors="ignore").strip()
+            if "=" in raw and "\n" not in raw and not raw.startswith("Bearer "):
+                raw = raw.split("=", 1)[1].strip()
+            if raw.startswith("Bearer "):
+                raw = raw[7:].strip()
+            if raw:
+                gtok = raw
+                break
+    if gtok:
+        body = f"window.__heningGeniusToken={json.dumps(gtok)};\n" + body
     entry = "xpui.js" if "xpui.js" in files else ("xpui-snapshot.js" if "xpui-snapshot.js" in files else None)
     if entry is None:
         log.append("recap: entry JS tidak ditemukan, dilewati")
