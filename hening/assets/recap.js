@@ -185,15 +185,19 @@
       ".hm-tok-in{width:100%;box-sizing:border-box;margin-top:8px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);color:#fff;font-size:12px}",
       ".hm-tok-btn{margin-top:8px;padding:6px 12px;border-radius:999px;border:0;background:var(--hw-accent,#1ed760);color:#0b0b0b;font-weight:700;font-size:11.5px;cursor:pointer}",
       // Visualizer tipis di halaman lirik bawaan (mengikuti warna latar cover Spotify)
-      "@keyframes hwLyRipple{0%{transform:translate(-50%,-50%) scale(.35);opacity:0}25%{opacity:.32}100%{transform:translate(-50%,-50%) scale(1.45);opacity:0}}",
-      "@keyframes hwLyFloat{0%{transform:translate3d(0,18px,0) scale(.8);opacity:0}25%{opacity:.45}75%{opacity:.35}100%{transform:translate3d(14px,-42px,0) scale(1.1);opacity:0}}",
+      "@keyframes hwLyRipple{0%{transform:translate(-50%,-50%) scale(.3);opacity:0}22%{opacity:.58}100%{transform:translate(-50%,-50%) scale(1.55);opacity:0}}",
+      "@keyframes hwLyFloat{0%{transform:translate3d(0,22px,0) scale(.75);opacity:0}25%{opacity:.78}75%{opacity:.65}100%{transform:translate3d(18px,-58px,0) scale(1.18);opacity:0}}",
+      "@keyframes hwLyPulse{0%,100%{transform:translate(-50%,-50%) scale(.92);opacity:.35}50%{transform:translate(-50%,-50%) scale(1.14);opacity:.72}}",
       "#hw-lyrics-viz{position:fixed;top:64px;bottom:88px;left:0;right:0;pointer-events:none;z-index:5;overflow:hidden}",
-      ".hw-ly-rp{position:absolute;left:72%;top:48%;width:520px;height:520px;border-radius:50%;border:1px solid rgba(255,255,255,.22);background:radial-gradient(circle,rgba(255,255,255,.07) 0%,transparent 65%);animation:hwLyRipple 11s ease-out infinite;will-change:transform,opacity}",
-      ".hw-ly-rp.r2{width:680px;height:680px;animation-duration:14s;animation-delay:-4.5s}",
-      ".hw-ly-rp.r3{left:24%;top:62%;width:440px;height:440px;animation-duration:16s;animation-delay:-8s}",
-      ".hw-ly-pt{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.65) 0%,rgba(255,255,255,0) 70%);animation:hwLyFloat 10s ease-in-out infinite;will-change:transform,opacity}",
-      "body.hw-paused .hw-ly-rp,body.hw-paused .hw-ly-pt,#hw-lyrics-viz.paused .hw-ly-rp,#hw-lyrics-viz.paused .hw-ly-pt{animation-play-state:paused}",
-      "@media (prefers-reduced-motion:reduce){.hw-ly-rp,.hw-ly-pt{animation:none}}"
+      ".hw-ly-glow{position:absolute;left:74%;top:48%;width:620px;height:620px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.15) 0%,transparent 65%);animation:hwLyPulse 8s ease-in-out infinite;will-change:transform,opacity}",
+      ".hw-ly-glow.g2{left:22%;top:58%;width:500px;height:500px;animation-duration:11s;animation-delay:-4s}",
+      ".hw-ly-rp{position:absolute;left:74%;top:48%;width:520px;height:520px;border-radius:50%;border:1.5px solid rgba(255,255,255,.36);box-shadow:0 0 26px rgba(255,255,255,.10),inset 0 0 22px rgba(255,255,255,.06);background:radial-gradient(circle,rgba(255,255,255,.09) 0%,transparent 65%);animation:hwLyRipple 9s ease-out infinite;will-change:transform,opacity}",
+      ".hw-ly-rp.r2{width:700px;height:700px;animation-duration:12s;animation-delay:-3.8s}",
+      ".hw-ly-rp.r3{left:22%;top:58%;width:460px;height:460px;animation-duration:13s;animation-delay:-6.5s}",
+      ".hw-ly-rp.r4{left:22%;top:58%;width:620px;height:620px;animation-duration:15s;animation-delay:-1.5s}",
+      ".hw-ly-pt{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.9) 0%,rgba(255,255,255,.25) 55%,rgba(255,255,255,0) 75%);box-shadow:0 0 10px rgba(255,255,255,.35);animation:hwLyFloat 9s ease-in-out infinite;will-change:transform,opacity}",
+      "body.hw-paused .hw-ly-rp,body.hw-paused .hw-ly-pt,body.hw-paused .hw-ly-glow,#hw-lyrics-viz.paused .hw-ly-rp,#hw-lyrics-viz.paused .hw-ly-pt,#hw-lyrics-viz.paused .hw-ly-glow{animation-play-state:paused}",
+      "@media (prefers-reduced-motion:reduce){.hw-ly-rp,.hw-ly-pt,.hw-ly-glow{animation:none}}"
     ].join("\n");
     document.head.appendChild(s);
   }
@@ -963,12 +967,15 @@
     v.id = "hw-lyrics-viz";
     v.setAttribute("aria-hidden", "true");
     var pts = [
-      [16, 28, 8, 11, 0], [28, 74, 6, 13, -3.2], [44, 22, 7, 12, -5.8],
-      [62, 66, 9, 10, -2.1], [76, 32, 7, 14, -6.5], [84, 58, 10, 11, -1.4],
-      [54, 82, 6, 15, -4.7], [88, 24, 8, 12, -8.2], [22, 52, 7, 13, -7.1],
-      [70, 78, 6, 12, -3.9]
+      [10, 22, 8, 9.5, 0], [16, 48, 6, 11, -2.4], [24, 76, 9, 10, -4.1],
+      [32, 30, 5, 12, -6.2], [41, 64, 7, 10.5, -1.8], [48, 18, 6, 11.5, -5.0],
+      [56, 84, 8, 12, -3.5], [63, 42, 6, 9.5, -7.1], [69, 68, 10, 10, -2.0],
+      [75, 28, 7, 11, -5.6], [81, 56, 11, 9, -1.1], [87, 36, 8, 10.5, -4.4],
+      [92, 72, 6, 12, -6.8], [14, 86, 7, 11.5, -3.1], [37, 88, 6, 13, -7.9],
+      [60, 16, 7, 10.5, -4.9], [78, 82, 9, 11, -0.7], [89, 18, 6, 12.5, -8.3]
     ];
-    var html = '<div class="hw-ly-rp"></div><div class="hw-ly-rp r2"></div><div class="hw-ly-rp r3"></div>';
+    var html = '<div class="hw-ly-glow"></div><div class="hw-ly-glow g2"></div>' +
+      '<div class="hw-ly-rp"></div><div class="hw-ly-rp r2"></div><div class="hw-ly-rp r3"></div><div class="hw-ly-rp r4"></div>';
     for (var i = 0; i < pts.length; i++) {
       var p = pts[i];
       html += '<span class="hw-ly-pt" style="left:' + p[0] + '%;top:' + p[1] + '%;width:' + p[2] + 'px;height:' + p[2] + 'px;animation-duration:' + p[3] + 's;animation-delay:' + p[4] + 's"></span>';
