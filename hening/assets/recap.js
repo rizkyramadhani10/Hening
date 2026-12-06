@@ -131,9 +131,8 @@
       ".LiEjwLua6RNBCvlysAT2,.XvuTwlgQRqJ5NnVLN9ZH{background-color:var(--hw-shell-bg) !important}",
       ".main-view-container{background-color:var(--hw-shell-bg) !important;background-image:var(--hw-main-img) !important;background-size:cover !important;background-position:center top !important;background-repeat:no-repeat !important}",
       "[data-testid='now-playing-bar']{background-color:var(--hw-shell-bg) !important;background-image:var(--hw-bottom-img) !important;background-size:cover !important;background-position:center !important;background-repeat:no-repeat !important;border-radius:10px !important;border-top:1px solid rgba(255,255,255,.10) !important}",
-      // Biarkan main_bg menembus di belakang header Home tanpa ditimpa wash abu-abu Spotify
-      ".kMaYBahSBLOnErF7DLR2{background-color:transparent !important;background-image:linear-gradient(180deg,rgba(0,0,0,.06) 0%,rgba(0,0,0,.48) 100%) !important}",
-      ".C7cZi_r4kXJXHQfCIkc0,.abaOKiBFYzK4MTa3XHD9{--background-base-high-contrast:transparent !important;background-image:none !important}",
+      // Biarkan main_bg menembus mulus tanpa garis potong dari header Home Spotify
+      ".kMaYBahSBLOnErF7DLR2,.C7cZi_r4kXJXHQfCIkc0,.abaOKiBFYzK4MTa3XHD9{background-color:transparent !important;--background-base-high-contrast:transparent !important;background-image:none !important}",
       // Kartu shortcut di Home sedikit tembus pandang agar background menyatu hidup
       "[data-testid='home-page'] [data-testid='shortcut-card'],.Z35BWOA10YGn5uc9YgAp{background-color:rgba(255,255,255,.07) !important;backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.09) !important;transition:background-color .2s ease,border-color .2s ease}",
       "[data-testid='home-page'] [data-testid='shortcut-card']:hover,.Z35BWOA10YGn5uc9YgAp:hover{background-color:rgba(255,255,255,.13) !important;border-color:rgba(255,255,255,.20) !important}",
