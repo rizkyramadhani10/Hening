@@ -21,31 +21,31 @@
   var THEMES = {
     pink: {
       name: "Magenta Silk",
-      pill: "/hening/pills/pils-pink.webp",
-      bg: "#120a10", surface: "#1c1018", border: "#4d2a40", cardBorder: "#3b2031",
-      accent: "#f48fb1", glow: "rgba(244,143,177,.18)",
-      shellBg: "#0e070c", shellElevated: "#190d15", shellSidebar: "#150a11"
-    },
-    red: {
-      name: "Crimson Pulse",
       pill: "/hening/pills/pills-red.webp",
-      bg: "#130a0d", surface: "#1e1015", border: "#4f2632", cardBorder: "#3d1e27",
-      accent: "#ff758f", glow: "rgba(255,117,143,.18)",
-      shellBg: "#0f070a", shellElevated: "#1a0c10", shellSidebar: "#160a0e"
+      bg: "#1d0b17", surface: "#2c1223", border: "#803262", cardBorder: "#542140",
+      accent: "#ff6eb4", glow: "rgba(255,110,180,.28)",
+      wash: "#731e50", shellBg: "#150810", shellElevated: "#240f1d", shellHighlight: "#331629", shellSidebar: "#1b0b15"
+    },
+    purple: {
+      name: "Violet Grid",
+      pill: "/hening/pills/pils-pink.webp",
+      bg: "#150b24", surface: "#211238", border: "#6e3fb8", cardBorder: "#48287a",
+      accent: "#b57bff", glow: "rgba(181,123,255,.28)",
+      wash: "#4c1d95", shellBg: "#10081c", shellElevated: "#1b0f2e", shellHighlight: "#271742", shellSidebar: "#140b24"
     },
     blue: {
       name: "Sapphire Crystal",
       pill: "/hening/pills/pills-blue.webp",
-      bg: "#08101c", surface: "#0f1a2c", border: "#264066", cardBorder: "#1b2e4b",
-      accent: "#64b5f6", glow: "rgba(100,181,246,.18)",
-      shellBg: "#060c16", shellElevated: "#0c1626", shellSidebar: "#09111e"
+      bg: "#091428", surface: "#112240", border: "#2c5aa0", cardBorder: "#1e3d6e",
+      accent: "#60a5fa", glow: "rgba(96,165,250,.28)",
+      wash: "#1b3f8b", shellBg: "#070f1f", shellElevated: "#0e1d36", shellHighlight: "#162a4d", shellSidebar: "#0a1529"
     },
     green: {
       name: "Emerald Wave",
       pill: "/hening/pills/pills-green.webp",
-      bg: "#08130e", surface: "#102018", border: "#254d3a", cardBorder: "#1b382a",
-      accent: "#1ed760", glow: "rgba(30,215,96,.18)",
-      shellBg: "#060e0a", shellElevated: "#0d1b14", shellSidebar: "#0a150f"
+      bg: "#081912", surface: "#102b20", border: "#207050", cardBorder: "#164d37",
+      accent: "#34d399", glow: "rgba(52,211,153,.28)",
+      wash: "#0a5e40", shellBg: "#06120d", shellElevated: "#0c2219", shellHighlight: "#133325", shellSidebar: "#081811"
     }
   };
 
@@ -80,11 +80,15 @@
     var s = document.createElement("style");
     s.id = "hening-theme-css";
     s.textContent = [
-      ":root{--hw-bg:" + t.bg + ";--hw-surface:" + t.surface + ";--hw-border:" + t.border + ";--hw-card-border:" + t.cardBorder + ";--hw-accent:" + t.accent + ";--hw-glow:" + t.glow + ";" +
-        "--background-base:" + t.shellBg + " !important;--background-elevated-base:" + t.shellElevated + " !important;--background-tinted-base:rgba(255,255,255,.06) !important;--spice-main:" + t.shellBg + " !important;--spice-sidebar:" + t.shellSidebar + " !important}",
+      ":root{--hw-bg:" + t.bg + ";--hw-surface:" + t.surface + ";--hw-border:" + t.border + ";--hw-card-border:" + t.cardBorder + ";--hw-accent:" + t.accent + ";--hw-glow:" + t.glow + ";--hw-wash:" + t.wash + ";--hw-shell-bg:" + t.shellBg + ";" +
+        "--background-base:" + t.shellBg + " !important;--background-elevated-base:" + t.shellElevated + " !important;--background-elevated-highlight:" + t.shellHighlight + " !important;--background-tinted-base:rgba(255,255,255,.08) !important;--spice-main:" + t.shellBg + " !important;--spice-sidebar:" + t.shellSidebar + " !important}",
       ".Root__main-view,.main-view-container{background-color:" + t.shellBg + " !important}",
       ".Root__nav-bar,.LayoutResizer__resize-bar~div{background-color:" + t.shellSidebar + " !important}",
-      "#" + CHIP_ID + "{position:relative;display:inline-flex;align-items:center;justify-content:center;width:112px;height:32px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.18);background-color:" + t.surface + ";background-image:url('" + t.pill + "');background-size:100% 100%;background-position:center;background-repeat:no-repeat;box-shadow:0 2px 10px rgba(0,0,0,.35);transition:filter .15s ease,transform .12s ease}",
+      ".Root__top-bar,.Root__now-playing-bar,footer[data-testid='now-playing-bar']{background-color:" + t.shellBg + " !important}",
+      // Kunci warna gradient atas Home supaya tidak berubah abu-abu/kusam saat hover album atau ganti lagu
+      ".kMaYBahSBLOnErF7DLR2{background-color:" + t.wash + " !important;background-image:linear-gradient(180deg," + t.wash + " 0%," + t.shellBg + " 100%) !important}",
+      ".C7cZi_r4kXJXHQfCIkc0,.abaOKiBFYzK4MTa3XHD9{--background-base-high-contrast:" + t.wash + " !important;background-image:linear-gradient(180deg," + t.wash + " 0%,rgba(0,0,0,0) 100%) !important}",
+      "#" + CHIP_ID + "{position:relative;display:inline-flex;align-items:center;justify-content:center;width:112px;height:32px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.22);background-color:" + t.surface + ";background-image:url('" + t.pill + "');background-size:100% 100%;background-position:center;background-repeat:no-repeat;box-shadow:0 2px 12px " + t.glow + ";transition:filter .15s ease,transform .12s ease}",
       "#" + CHIP_ID + ":hover{filter:brightness(1.14);transform:translateY(-1px)}"
     ].join("\n");
     document.head.appendChild(s);
@@ -707,7 +711,7 @@
       : esc(totalTxt);
 
     var dotsHtml = "";
-    var tKeys = ["pink", "red", "blue", "green"];
+    var tKeys = ["pink", "purple", "blue", "green"];
     for (var ti = 0; ti < tKeys.length; ti++) {
       var tk = tKeys[ti];
       dotsHtml += '<button class="hw-dot" type="button" data-theme="' + tk + '" aria-label="Tema ' + esc(THEMES[tk].name) + '" title="' + esc(THEMES[tk].name) + '" aria-pressed="' + (currentTheme === tk) + '" style="background:' + THEMES[tk].accent + '"></button>';
