@@ -66,20 +66,6 @@
   }
 
   var currentTheme = loadTheme();
-  var themePreloaded = false;
-
-  function preloadThemes() {
-    if (themePreloaded) return;
-    themePreloaded = true;
-    for (var k in THEMES) {
-      if (!Object.prototype.hasOwnProperty.call(THEMES, k)) continue;
-      var t = THEMES[k];
-      [t.pill, t.mainBg, t.bottomBg].forEach(function (u) {
-        var im = new Image();
-        im.src = u;
-      });
-    }
-  }
 
   function applyThemeVars(t) {
     var r = document.documentElement.style;
@@ -142,8 +128,8 @@
       "[data-testid='now-playing-bar']{background-color:var(--hw-shell-bg) !important;background-image:var(--hw-bottom-img) !important;background-size:cover !important;background-position:center !important;background-repeat:no-repeat !important;border-radius:10px !important;border-top:1px solid rgba(255,255,255,.10) !important}",
       // Biarkan main_bg menembus mulus tanpa garis potong dari header Home Spotify
       ".kMaYBahSBLOnErF7DLR2,.C7cZi_r4kXJXHQfCIkc0,.abaOKiBFYzK4MTa3XHD9{background-color:transparent !important;--background-base-high-contrast:transparent !important;background-image:none !important}",
-      // Kartu shortcut di Home sedikit tembus pandang agar background menyatu hidup
-      "[data-testid='home-page'] [data-testid='shortcut-card'],.Z35BWOA10YGn5uc9YgAp{background-color:rgba(255,255,255,.07) !important;backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.09) !important;transition:background-color .2s ease,border-color .2s ease}",
+      // Kartu shortcut di Home sedikit tembus pandang tanpa backdrop-filter berat agar scroll tetap 60fps
+      "[data-testid='home-page'] [data-testid='shortcut-card'],.Z35BWOA10YGn5uc9YgAp{background-color:rgba(255,255,255,.075) !important;border:1px solid rgba(255,255,255,.09) !important;transition:background-color .2s ease,border-color .2s ease}",
       "[data-testid='home-page'] [data-testid='shortcut-card']:hover,.Z35BWOA10YGn5uc9YgAp:hover{background-color:rgba(255,255,255,.13) !important;border-color:rgba(255,255,255,.20) !important}",
       // Ubah seluruh aksen hijau bawaan Spotify (play button, checkmark, shuffle/repeat, progress & volume bar)
       ".encore-dark-theme,.encore-bright-accent-set{--essential-bright-accent:var(--hw-accent) !important;--background-bright-accent:var(--hw-accent) !important;--text-bright-accent:var(--hw-accent) !important;--essential-positive:var(--hw-accent) !important;--text-positive:var(--hw-accent) !important;--is-active-fg-color:var(--hw-accent) !important}",
@@ -163,21 +149,21 @@
       "#hw-pb-fx i{position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:var(--hw-accent);box-shadow:0 0 6px var(--hw-accent);animation:hwPbFloat 1.1s ease-out infinite}",
       "#hw-pb-fx i.p2{width:3px;height:3px;animation-name:hwPbFloat2;animation-duration:1.35s;animation-delay:.35s}",
       "#hw-pb-fx i.p3{width:3px;height:3px;animation-duration:1.55s;animation-delay:.7s}",
-      // Efek ambient hidup: orb aurora lembut + partikel sparkle mengikuti tema aktif
-      "@keyframes hwBreath{0%,100%{transform:translate3d(0,0,0) scale(1);opacity:.45}50%{transform:translate3d(-24px,16px,0) scale(1.12);opacity:.75}}",
-      "@keyframes hwTwinkle{0%,100%{transform:translateY(0) scale(.75) rotate(0deg);opacity:.18}50%{transform:translateY(-8px) scale(1.15) rotate(12deg);opacity:.9}}",
+      // Efek ambient ringan (tanpa filter:blur/drop-shadow berat): hanya composited transform & opacity
+      "@keyframes hwBreath{0%,100%{transform:translate3d(0,0,0) scale(1);opacity:.48}50%{transform:translate3d(-20px,14px,0) scale(1.1);opacity:.78}}",
+      "@keyframes hwTwinkle{0%,100%{transform:translate3d(0,0,0) scale(.75) rotate(0deg);opacity:.18}50%{transform:translate3d(0,-7px,0) scale(1.12) rotate(12deg);opacity:.88}}",
       "#hening-ambient{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}",
       ".main-view-container{position:relative}",
-      ".hw-orb{position:absolute;border-radius:50%;filter:blur(55px);background:radial-gradient(circle,var(--hw-glow),transparent 70%);animation:hwBreath 14s ease-in-out infinite}",
-      ".hw-orb.o1{width:460px;height:460px;right:4%;top:8%}",
-      ".hw-orb.o2{width:340px;height:340px;left:18%;bottom:14%;animation-duration:18s;animation-delay:-6s;opacity:.35}",
-      ".hw-sp{position:absolute;color:var(--hw-accent);filter:drop-shadow(0 0 6px var(--hw-accent));animation:hwTwinkle 6s ease-in-out infinite;will-change:transform,opacity}",
-      "@media (prefers-reduced-motion:reduce){.hw-orb,.hw-sp{animation:none}}",
+      ".hw-orb{position:absolute;border-radius:50%;background:radial-gradient(circle,var(--hw-glow) 0%,transparent 65%);animation:hwBreath 14s ease-in-out infinite;will-change:transform,opacity}",
+      ".hw-orb.o1{width:480px;height:480px;right:4%;top:8%}",
+      ".hw-orb.o2{width:360px;height:360px;left:18%;bottom:14%;animation-duration:18s;animation-delay:-6s;opacity:.35}",
+      ".hw-sp{position:absolute;color:var(--hw-accent);animation:hwTwinkle 6s ease-in-out infinite;will-change:transform,opacity}",
+      "body.hw-paused .hw-orb,body.hw-paused .hw-sp,body.hw-paused #hw-pb-fx i{animation-play-state:paused}",
+      "@media (prefers-reduced-motion:reduce){.hw-orb,.hw-sp,#hw-pb-fx i{animation:none}}",
       "#" + CHIP_ID + "{position:relative;display:inline-flex;align-items:center;justify-content:center;width:112px;height:32px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.22);background-color:var(--hw-surface);background-image:var(--hw-pill-img);background-size:100% 100%;background-position:center;background-repeat:no-repeat;box-shadow:0 2px 12px var(--hw-glow)}",
       "#" + CHIP_ID + ":hover{filter:brightness(1.14);transform:translateY(-1px)}"
     ].join("\n");
     document.head.appendChild(s);
-    window.setTimeout(preloadThemes, 3000);
   }
 
   if (window.__heningWrappedLoaded) return;
@@ -499,7 +485,7 @@
       // Satu layar, tanpa gulir: tinggi dipatok ke viewport dan semua baris
       // memakai minmax(0,...) supaya isi kartu memotong diri sendiri, bukan
       // mendorong panel jadi panjang ke bawah.
-      P + "{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(0,0,0,.72);backdrop-filter:blur(6px)}",
+      P + "{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(0,0,0,.78)}",
       "@keyframes hwPopIn{from{opacity:0;transform:scale(.96) translateY(8px)}to{opacity:1;transform:scale(1) translateY(0)}}",
       P + " .hw-box{position:relative;box-sizing:border-box;display:grid;grid-template-rows:auto auto auto;gap:14px;width:min(1040px,96vw);max-height:min(92vh,760px);background-color:var(--hw-bg,#0b0b0b);background-image:linear-gradient(155deg,rgba(8,8,14,.42) 0%,rgba(8,8,14,.86) 62%,rgba(6,6,10,.95) 100%),var(--hw-main-img,none);background-size:cover;background-position:center;color:#fff;border:1px solid var(--hw-border,#4a4a4a);border-radius:20px;padding:22px 24px;box-shadow:0 28px 80px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.1);font-family:'Spotify Mix UI',Segoe UI,sans-serif;overflow:hidden;animation:hwPopIn .26s cubic-bezier(.2,.9,.3,1);transition:background-color .55s ease,border-color .55s ease}",
       P + " .hw-box::before{content:'';position:absolute;right:-140px;top:-160px;width:440px;height:440px;border-radius:50%;background:radial-gradient(circle,var(--hw-glow,rgba(30,215,96,.2)),transparent 70%);pointer-events:none}",
@@ -522,7 +508,7 @@
       P + " .hw-dot[aria-pressed='true']{border-color:#fff;transform:scale(1.18);box-shadow:0 0 0 2px rgba(255,255,255,.22)}",
       P + " .hw-close{position:absolute;top:10px;right:12px;display:flex;align-items:center;justify-content:center;width:32px;height:32px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:rgba(255,255,255,.7);font-size:20px;line-height:1;border-radius:999px;z-index:2;transition:background .15s ease,color .15s ease}",
       P + " .hw-close:hover{background:rgba(255,255,255,.14);color:#fff}",
-      P + " .hw-hero{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0;background:rgba(255,255,255,.045);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:15px 18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden;transition:background-color .55s ease,border-color .55s ease}",
+      P + " .hw-hero{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0;background:rgba(14,14,22,.64);border:1px solid rgba(255,255,255,.11);border-radius:16px;padding:15px 18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden;transition:background-color .55s ease,border-color .55s ease}",
       P + " .hw-hero-lab{display:flex;align-items:center;gap:7px;color:rgba(255,255,255,.68);font-size:12px}",
       P + " .hw-hero-lab svg{flex:0 0 auto;width:14px;height:14px;color:var(--hw-accent)}",
       P + " .hw-hero-val{font-size:clamp(24px,3.2vw,40px);font-weight:800;letter-spacing:-.03em;line-height:1.06;text-wrap:balance}",
@@ -532,7 +518,7 @@
       P + " .hw-eq span.on{background:var(--hw-accent,#1ed760);box-shadow:0 0 12px var(--hw-glow,transparent)}",
       P + " .hw-eq-cap{display:flex;justify-content:space-between;color:rgba(255,255,255,.45);font-size:10px;margin-top:2px}",
       P + " .hw-cards{position:relative;z-index:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;min-height:0}",
-      P + " .hw-card{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;background:rgba(255,255,255,.04);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:14px 15px;box-shadow:inset 0 1px 0 rgba(255,255,255,.07);overflow:hidden;transition:background-color .55s ease,border-color .55s ease}",
+      P + " .hw-card{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;background:rgba(14,14,22,.6);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:14px 15px;box-shadow:inset 0 1px 0 rgba(255,255,255,.07);overflow:hidden;transition:background-color .55s ease,border-color .55s ease}",
       P + " .hw-card::before{content:'';position:absolute;top:0;left:15px;width:26px;height:3px;border-radius:0 0 3px 3px;background:var(--hw-accent,#1ed760);box-shadow:0 2px 10px var(--hw-glow,transparent)}",
       P + " .hw-card-h{display:flex;align-items:center;gap:8px;flex:0 0 auto}",
       P + " .hw-card-h svg{flex:0 0 auto;width:15px;height:15px;color:var(--hw-accent,#1ed760)}",
@@ -994,9 +980,9 @@
     var root = document.querySelector(".xCEkyVpabf3oVGmFQVej") || document.body;
     var pending = null;
     chipObserver = new MutationObserver(function () {
-      if (document.getElementById(CHIP_ID)) return;
+      if (document.getElementById(CHIP_ID) && document.getElementById("hening-ambient")) return;
       if (pending) return;
-      pending = window.setTimeout(function () { pending = null; ensureChip(); }, 200);
+      pending = window.setTimeout(function () { pending = null; ensureChip(); ensureAmbient(); }, 350);
     });
     chipObserver.observe(root, { childList: true, subtree: true });
   }
@@ -1329,9 +1315,12 @@
     document.body.appendChild(b);
   }
 
+  var pbFxEl = null;
+
   function ensurePbFx() {
-    var ex = document.getElementById("hw-pb-fx");
-    if (ex) return ex;
+    if (pbFxEl && pbFxEl.isConnected) return pbFxEl;
+    pbFxEl = document.getElementById("hw-pb-fx");
+    if (pbFxEl) return pbFxEl;
     var track = document.querySelector('[data-testid="playback-progressbar"] .f42lbbUT05gjuREF86Hw');
     if (!track) return null;
     var fx = document.createElement("span");
@@ -1339,6 +1328,7 @@
     fx.setAttribute("aria-hidden", "true");
     fx.innerHTML = '<span class="hw-pb-glow"></span><i></i><i class="p2"></i><i class="p3"></i>';
     track.appendChild(fx);
+    pbFxEl = fx;
     return fx;
   }
 
@@ -1366,6 +1356,9 @@
   function boot() {
     try {
       applyThemeCss();
+      document.addEventListener("visibilitychange", function () {
+        if (document.body) document.body.classList.toggle("hw-paused", document.hidden);
+      });
       window.setInterval(tick, 1000);
       var tries = 0;
       ensureChip();
