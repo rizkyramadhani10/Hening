@@ -136,6 +136,16 @@
       // Kartu shortcut di Home sedikit tembus pandang agar background menyatu hidup
       "[data-testid='home-page'] [data-testid='shortcut-card'],.Z35BWOA10YGn5uc9YgAp{background-color:rgba(255,255,255,.07) !important;backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.09) !important;transition:background-color .2s ease,border-color .2s ease}",
       "[data-testid='home-page'] [data-testid='shortcut-card']:hover,.Z35BWOA10YGn5uc9YgAp:hover{background-color:rgba(255,255,255,.13) !important;border-color:rgba(255,255,255,.20) !important}",
+      // Efek ambient hidup: orb aurora lembut + partikel sparkle mengikuti tema aktif
+      "@keyframes hwBreath{0%,100%{transform:translate3d(0,0,0) scale(1);opacity:.45}50%{transform:translate3d(-24px,16px,0) scale(1.12);opacity:.75}}",
+      "@keyframes hwTwinkle{0%,100%{transform:translateY(0) scale(.75) rotate(0deg);opacity:.18}50%{transform:translateY(-8px) scale(1.15) rotate(12deg);opacity:.9}}",
+      "#hening-ambient{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}",
+      ".main-view-container{position:relative}",
+      ".hw-orb{position:absolute;border-radius:50%;filter:blur(55px);background:radial-gradient(circle,var(--hw-glow),transparent 70%);animation:hwBreath 14s ease-in-out infinite}",
+      ".hw-orb.o1{width:460px;height:460px;right:4%;top:8%}",
+      ".hw-orb.o2{width:340px;height:340px;left:18%;bottom:14%;animation-duration:18s;animation-delay:-6s;opacity:.35}",
+      ".hw-sp{position:absolute;color:var(--hw-accent);filter:drop-shadow(0 0 6px var(--hw-accent));animation:hwTwinkle 6s ease-in-out infinite;will-change:transform,opacity}",
+      "@media (prefers-reduced-motion:reduce){.hw-orb,.hw-sp{animation:none}}",
       "#" + CHIP_ID + "{position:relative;display:inline-flex;align-items:center;justify-content:center;width:112px;height:32px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.22);background-color:var(--hw-surface);background-image:var(--hw-pill-img);background-size:100% 100%;background-position:center;background-repeat:no-repeat;box-shadow:0 2px 12px var(--hw-glow)}",
       "#" + CHIP_ID + ":hover{filter:brightness(1.14);transform:translateY(-1px)}"
     ].join("\n");
@@ -1283,17 +1293,40 @@
     document.body.appendChild(b);
   }
 
+  function ensureAmbient() {
+    if (document.getElementById("hening-ambient")) return;
+    var host = document.querySelector(".main-view-container");
+    if (!host) return;
+    var wrap = document.createElement("div");
+    wrap.id = "hening-ambient";
+    wrap.setAttribute("aria-hidden", "true");
+    var pts = [
+      [86, 12, 16, 5.2, 0], [92, 22, 10, 6.8, -1.4], [74, 18, 12, 7.4, -2.8],
+      [88, 56, 15, 6.1, -0.9], [79, 68, 11, 8.0, -3.5], [94, 74, 9, 5.6, -2.1],
+      [62, 42, 10, 7.2, -4.2], [28, 78, 11, 8.5, -1.8]
+    ];
+    var html = '<div class="hw-orb o1"></div><div class="hw-orb o2"></div>';
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i];
+      html += '<svg class="hw-sp" style="left:' + p[0] + '%;top:' + p[1] + '%;width:' + p[2] + 'px;height:' + p[2] + 'px;animation-duration:' + p[3] + 's;animation-delay:' + p[4] + 's" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0.5l1.6 5.4L15 7.5l-5.4 1.6L8 14.5l-1.6-5.4L1 7.5l5.4-1.6z"/></svg>';
+    }
+    wrap.innerHTML = html;
+    host.insertBefore(wrap, host.firstChild);
+  }
+
   function boot() {
     try {
       applyThemeCss();
       window.setInterval(tick, 1000);
       var tries = 0;
       ensureChip();
+      ensureAmbient();
       watchChips();
       var iv = window.setInterval(function () {
         tries++;
         ensureChip();
-        if (document.getElementById(CHIP_ID) || tries > 240) window.clearInterval(iv);
+        ensureAmbient();
+        if (document.getElementById(CHIP_ID) && document.getElementById("hening-ambient") || tries > 240) window.clearInterval(iv);
       }, 500);
       // 90 detik tanpa chip berarti jalur chip gagal; pasang tombol cadangan.
       window.setTimeout(function () {
