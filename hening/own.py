@@ -784,9 +784,9 @@ def patch_recap(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
         return
     js = js.rstrip("\n") + "\n/* hening-wrapped */\n" + body + "\n"
     files[entry] = js.encode("utf-8")
-    # Sertakan aset tema (.webp pill, serta PNG dari .svg main_bg & bottom_player)
-    # ke dalam spa. Mengekstrak PNG dari wrapper <svg> membuat CSS background-image
-    # jauh lebih cepat & tidak terblokir pembatasan nested data-URI SVG di Chromium.
+    # Sertakan aset tema (.webp pill, main_bg, bottom_player) ke dalam spa.
+    # Prioritaskan versi .webp ringkas (assets/themes/*, ~150 KB total);
+    # fallback ke ekstraksi .svg bila belum tersedia.
     import base64
     import re
 
@@ -797,16 +797,28 @@ def patch_recap(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
     if pills_dir.is_dir():
         for fp in pills_dir.glob("*.webp"):
             files[f"hening/pills/{fp.name}"] = fp.read_bytes()
-    for sub, spa_sub in ((assets_root / "main_bg", "hening/main_bg"), (assets_root / "bottom_player", "hening/bottom")):
-        if not sub.is_dir():
-            continue
-        for fp in sub.glob("*.svg"):
-            txt = fp.read_text(encoding="utf-8", errors="ignore")
-            m = re.search(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", txt)
-            if m:
-                files[f"{spa_sub}/{fp.stem}.{m.group(1)}"] = base64.b64decode(m.group(2))
-            else:
+    for webp_sub, svg_sub, spa_sub in (
+        (assets_root / "themes" / "main_bg", assets_root / "main_bg", "hening/main_bg"),
+        (assets_root / "themes" / "bottom", assets_root / "bottom_player", "hening/bottom"),
+    ):
+        wrote = set()
+        if webp_sub.is_dir():
+            for fp in webp_sub.glob("*.webp"):
                 files[f"{spa_sub}/{fp.name}"] = fp.read_bytes()
+                wrote.add(fp.stem)
+        if svg_sub.is_dir():
+            for fp in svg_sub.glob("*.svg"):
+                if fp.stem in wrote:
+                    continue
+                txt = fp.read_text(encoding="utf-8", errors="ignore")
+                m = re.search(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", txt)
+                if m:
+                    files[f"{spa_sub}/{fp.stem}.{m.group(1)}"] = base64.b64decode(m.group(2))
+                else:
+                    files[f"{spa_sub}/{fp.name}"] = fp.read_bytes()
+
+
+_ALREADY_COMPRESSED = (".webp", ".png", ".jpg", ".jpeg", ".woff2", ".woff", ".ogg", ".mp3")
 
 
 def apply_all(opts: dict, log: list[str], spotify_exe_version: str | None) -> dict:
@@ -814,10 +826,10 @@ def apply_all(opts: dict, log: list[str], spotify_exe_version: str | None) -> di
     spa_path = xpui_spa_path()
     if not spa_path.exists():
         raise RuntimeError(f"xpui.spa not found: {spa_path}")
-    spa.ensure_backup(spa_path)
-    spa.restore_from_backup(spa_path)
+    bak = spa.ensure_backup(spa_path)
+    src_path = bak if (bak and bak.exists()) else spa_path
     tmp = spa_path.with_suffix(".spa.tmp")
-    with zipfile.ZipFile(spa_path) as src, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as dst:
+    with zipfile.ZipFile(src_path) as src, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as dst:
         files = {n: src.read(n) for n in src.namelist()}
         is_split = detect_layout(files) == "split"
 
@@ -866,7 +878,10 @@ def apply_all(opts: dict, log: list[str], spotify_exe_version: str | None) -> di
             # Wrapped recap is appended last so it cannot be overwritten.
             patch_recap(files, opts, log)
         for name, body in files.items():
-            dst.writestr(name, body)
+            if name.lower().endswith(_ALREADY_COMPRESSED):
+                dst.writestr(name, body, compress_type=zipfile.ZIP_STORED)
+            else:
+                dst.writestr(name, body)
     try:
         tmp.replace(spa_path)
     except PermissionError:

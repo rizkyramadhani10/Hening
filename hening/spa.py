@@ -106,15 +106,23 @@ def main_js_name(zf: zipfile.ZipFile) -> str | None:
 def kill_spotify() -> int:
     import subprocess
 
+    nowin = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
     try:
-        out = subprocess.run(
-            ["tasklist", "/FI", "IMAGENAME eq Spotify.exe", "/NH"],
-            capture_output=True, text=True, timeout=20,
-        ).stdout.lower()
-        if "spotify.exe" not in out:
+        from . import native
+
+        if not native._pid():
             return 0
-        subprocess.run(["taskkill", "/F", "/IM", "Spotify.exe"], capture_output=True, timeout=20)
-        subprocess.run(["taskkill", "/F", "/IM", "SpotifyLauncher.exe"], capture_output=True, timeout=20)
+    except Exception:
+        pass
+    try:
+        subprocess.run(
+            ["taskkill", "/F", "/IM", "Spotify.exe"],
+            capture_output=True, timeout=15, creationflags=nowin,
+        )
+        subprocess.run(
+            ["taskkill", "/F", "/IM", "SpotifyLauncher.exe"],
+            capture_output=True, timeout=15, creationflags=nowin,
+        )
         return 1
     except Exception:
         return -1

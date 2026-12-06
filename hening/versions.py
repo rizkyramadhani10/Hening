@@ -125,6 +125,48 @@ def _layout_of(spa_path) -> str:
     return "unknown"
 
 
+def _inspect_spa(p, want_gates: bool) -> dict:
+    """Satu kali buka xpui.spa untuk membaca layout, patched, recap, dan gates."""
+    info = {
+        "layout": "unknown",
+        "patched": False,
+        "recap": False,
+        "gates": {"ok": False, "present": [], "missing": [], "total": 0},
+        "error": None,
+    }
+    try:
+        with spa.open_spa(p) as zf:
+            names = set(zf.namelist())
+            if any(n.startswith("dwp-") or n == "xpui-snapshot.js" for n in names):
+                info["layout"] = "split"
+            elif "xpui.js" in names:
+                info["layout"] = "bundle"
+
+            entry = "xpui.js" if "xpui.js" in names else ("xpui-snapshot.js" if "xpui-snapshot.js" in names else None)
+            if entry is not None:
+                entry_js = spa.read_entry(zf, entry) or ""
+                info["patched"] = any(m in entry_js for m in (spa.MARKER,) + spa.LEGACY_MARKERS)
+                info["recap"] = spa.RECAP_TAG in entry_js
+
+            if want_gates and _own is not None:
+                checks = _own.AD_GATE_CHECKS
+                if entry is None:
+                    info["gates"] = {"ok": False, "present": [], "missing": [c[0] for c in checks], "total": len(checks)}
+                else:
+                    blobs = [entry_js] + [
+                        zf.read(n).decode("utf-8", "replace")
+                        for n in names
+                        if n.endswith(".js") and n != entry
+                    ]
+                    present, missing = [], []
+                    for label, needle in checks:
+                        (present if any(needle in b for b in blobs) else missing).append(label)
+                    info["gates"] = {"ok": not missing, "present": present, "missing": missing, "total": len(checks)}
+    except Exception as e:
+        info["error"] = f"baca xpui.spa: {e}"
+    return info
+
+
 def report(check_remote: bool = False) -> dict:
     """Gabungan status lokal + (opsional) versi remote.
 
@@ -133,34 +175,22 @@ def report(check_remote: bool = False) -> dict:
     """
     p = common.xpui_spa_path()
     installed = common.spotify_version()
+    insp = _inspect_spa(p, want_gates=True)
     out = {
         "installed": installed,
         "latest": None,
         "update_available": None,
-        "patched": False,
-        "recap": False,
-        "backup": False,
-        "layout": _layout_of(p),
+        "patched": insp["patched"],
+        "recap": insp["recap"],
+        "backup": spa.has_backup(p),
+        "layout": insp["layout"],
         "path": p,
         "remote_ok": False,
-        "remote_error": None,
+        "remote_error": insp["error"],
         "source": "none",
         "versions": [],
+        "gates": insp["gates"],
     }
-    try:
-        out["patched"] = spa.is_patched(p)
-        out["recap"] = spa.has_recap(p)
-        out["backup"] = spa.has_backup(p)
-    except Exception as e:
-        out["remote_error"] = f"baca xpui.spa: {e}"
-
-    # Gate-level truth: how many ad gates are really in the installed bundle.
-    out["gates"] = {"ok": False, "present": [], "missing": [], "total": 0}
-    if _own is not None:
-        try:
-            out["gates"] = _own.verify_gates(p)
-        except Exception as e:
-            out["gates"]["missing"] = [f"verify: {e}"]
 
     if check_remote:
         d = fetch_versions(force=True)

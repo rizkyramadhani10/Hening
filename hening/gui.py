@@ -50,6 +50,7 @@ class App(tk.Tk):
         self.minsize(620, 560)
         self.configure(bg=BG)
         self._busy = False
+        self._refreshing = False
         self._closing = False
         self._latest_cache: tuple[str, str] | None = None  # (teks, warna) hasil cek remote
         self._q: queue.Queue = queue.Queue()
@@ -61,10 +62,10 @@ class App(tk.Tk):
         h = max(600, self.winfo_reqheight())
         self.geometry(f"{w}x{h}")
         self.after(TICK_MS, self._drain)
-        self.after(80, self.refresh)
+        self.after(40, self.refresh)
         # A memory patch dies with the process, so every Spotify restart needs
         # a re-apply. Do it on open, silently, before the user sees an ad.
-        self.after(400, self._auto_native)
+        self.after(250, self._auto_native)
 
     def _auto_native(self) -> None:
         try:
@@ -282,13 +283,30 @@ class App(tk.Tk):
         self.rows["latest"].configure(text=text, fg=color)
 
     def refresh(self) -> None:
-        try:
-            r = versions.report(check_remote=False)
-        except Exception as e:
-            self.lbl_state.configure(text="Tidak bisa membaca Spotify", fg=WARN)
-            self._say_raw(f"Baca status gagal: {e}")
+        if self._refreshing or self._closing:
             return
-        u = update.status()
+        self._refreshing = True
+
+        def job():
+            try:
+                from . import shortcuts as sc
+
+                r = versions.report(check_remote=False)
+                u = update.status()
+                wired = sc.status()
+                self._post(self._apply_refresh, r, u, wired)
+            except Exception as e:
+                self._post(self._refresh_failed, e)
+            finally:
+                self._refreshing = False
+
+        threading.Thread(target=job, daemon=True).start()
+
+    def _refresh_failed(self, e: Exception) -> None:
+        self.lbl_state.configure(text="Tidak bisa membaca Spotify", fg=WARN)
+        self._say_raw(f"Baca status gagal: {e}")
+
+    def _apply_refresh(self, r: dict, u: dict, wired: dict) -> None:
 
         inst = r["installed"] or "tidak terdeteksi"
         self.rows["installed"].configure(text=inst)
@@ -334,9 +352,6 @@ class App(tk.Tk):
         # Shortcut wiring is the layer that makes the patch survive a restart,
         # so it belongs in the status panel: without it the user reads
         # "terpasang" here and still meets an ad on the next launch.
-        from . import shortcuts as sc
-
-        wired = sc.status()
         if wired["installed"]:
             self.rows["auto"].configure(
                 text=f"ya ({wired['count']} shortcut ke Hening)", fg=ACCENT
@@ -517,33 +532,20 @@ class App(tk.Tk):
                 self.say("Patch tidak selesai.")
             # The native layer (ad slots, ad service, update feed) lives in
             # Spotify.dll and can only be patched while the process is alive.
-            # Reopen Spotify, then patch it in memory before the user sees ads.
+            # Spawn suspended via launch.launch() so the patch lands in ~1.5s
+            # without a 20s polling loop.
             self.say("Membuka Spotify untuk patch native...")
             try:
-                import subprocess as _sp
+                from . import launch as _launch
 
-                _sp.Popen([str(common.spotify_dir() / "Spotify.exe")], close_fds=True)
-                import time as _t
-
-                for _ in range(40):
-                    _t.sleep(0.5)
-                    if native._pid():
-                        break
-                pid = native._pid()
-                if pid:
-                    nlog: list[str] = []
-                    nres = native.apply(pid=pid, log=nlog)
-                    for w in nlog:
-                        self.say(f"Native: {w}")
-                    if nres.get("ok"):
-                        self.say(
-                            f"Patch native terpasang ({len(nres['applied'])} site, "
-                            f"slot={nres['state'].get('slots')})."
-                        )
-                    else:
-                        self.say("Patch native tidak kena satu site pun. DLL mungkin versi lain.")
+                rc = _launch.launch()
+                if rc == 0:
+                    st = native.status()
+                    self.say(
+                        f"Patch native terpasang (slot={st.get('slots')})."
+                    )
                 else:
-                    self.say("Spotify tidak terbuka otomatis. Buka manual lalu tekan patch lagi.")
+                    self.say("Spotify terbuka, tapi patch native belum lengkap. Cek log Hening.")
             except Exception as exc:
                 self.say(f"Patch native dilewati: {exc}")
             # Wire last: until the shortcuts point here, the memory patch is

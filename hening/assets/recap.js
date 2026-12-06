@@ -22,8 +22,8 @@
     pink: {
       name: "Magenta Silk",
       pill: "/hening/pills/pills-red.webp",
-      mainBg: "/hening/main_bg/red_main_bg.png",
-      bottomBg: "/hening/bottom/red_bottom.png",
+      mainBg: "/hening/main_bg/red_main_bg.webp",
+      bottomBg: "/hening/bottom/red_bottom.webp",
       bg: "#1d0b17", surface: "#2c1223", border: "#803262", cardBorder: "#542140",
       accent: "#ff6eb4", glow: "rgba(255,110,180,.28)",
       wash: "#731e50", shellBg: "#150810", shellElevated: "#240f1d", shellHighlight: "#331629", shellSidebar: "#1b0b15"
@@ -31,8 +31,8 @@
     purple: {
       name: "Violet Grid",
       pill: "/hening/pills/pils-pink.webp",
-      mainBg: "/hening/main_bg/pink_main_bg.png",
-      bottomBg: "/hening/bottom/pink_bottom.png",
+      mainBg: "/hening/main_bg/pink_main_bg.webp",
+      bottomBg: "/hening/bottom/pink_bottom.webp",
       bg: "#150b24", surface: "#211238", border: "#6e3fb8", cardBorder: "#48287a",
       accent: "#b57bff", glow: "rgba(181,123,255,.28)",
       wash: "#4c1d95", shellBg: "#10081c", shellElevated: "#1b0f2e", shellHighlight: "#271742", shellSidebar: "#140b24"
@@ -40,8 +40,8 @@
     blue: {
       name: "Sapphire Crystal",
       pill: "/hening/pills/pills-blue.webp",
-      mainBg: "/hening/main_bg/blue_main_bg.png",
-      bottomBg: "/hening/bottom/blue_bottom.png",
+      mainBg: "/hening/main_bg/blue_main_bg.webp",
+      bottomBg: "/hening/bottom/blue_bottom.webp",
       bg: "#091428", surface: "#112240", border: "#2c5aa0", cardBorder: "#1e3d6e",
       accent: "#60a5fa", glow: "rgba(96,165,250,.28)",
       wash: "#1b3f8b", shellBg: "#070f1f", shellElevated: "#0e1d36", shellHighlight: "#162a4d", shellSidebar: "#0a1529"
@@ -49,8 +49,8 @@
     green: {
       name: "Emerald Wave",
       pill: "/hening/pills/pills-green.webp",
-      mainBg: "/hening/main_bg/green_main_bg.png",
-      bottomBg: "/hening/bottom/green_bottom.png",
+      mainBg: "/hening/main_bg/green_main_bg.webp",
+      bottomBg: "/hening/bottom/green_bottom.webp",
       bg: "#081912", surface: "#102b20", border: "#207050", cardBorder: "#164d37",
       accent: "#34d399", glow: "rgba(52,211,153,.28)",
       wash: "#0a5e40", shellBg: "#06120d", shellElevated: "#0c2219", shellHighlight: "#133325", shellSidebar: "#081811"
