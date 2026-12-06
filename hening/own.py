@@ -784,13 +784,29 @@ def patch_recap(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
         return
     js = js.rstrip("\n") + "\n/* hening-wrapped */\n" + body + "\n"
     files[entry] = js.encode("utf-8")
-    # Sertakan aset pill .webp ke dalam spa agar bisa dimuat lewat /hening/pills/
-    pills_dir = ASSETS.parent / "assets" / "pills" / "webp"
-    if not pills_dir.is_dir():
-        pills_dir = Path(__file__).resolve().parent.parent / "assets" / "pills" / "webp"
+    # Sertakan aset tema (.webp pill, serta PNG dari .svg main_bg & bottom_player)
+    # ke dalam spa. Mengekstrak PNG dari wrapper <svg> membuat CSS background-image
+    # jauh lebih cepat & tidak terblokir pembatasan nested data-URI SVG di Chromium.
+    import base64
+    import re
+
+    assets_root = Path(__file__).resolve().parent.parent / "assets"
+    if not assets_root.is_dir():
+        assets_root = ASSETS
+    pills_dir = assets_root / "pills" / "webp"
     if pills_dir.is_dir():
-        for wp in pills_dir.glob("*.webp"):
-            files[f"hening/pills/{wp.name}"] = wp.read_bytes()
+        for fp in pills_dir.glob("*.webp"):
+            files[f"hening/pills/{fp.name}"] = fp.read_bytes()
+    for sub, spa_sub in ((assets_root / "main_bg", "hening/main_bg"), (assets_root / "bottom_player", "hening/bottom")):
+        if not sub.is_dir():
+            continue
+        for fp in sub.glob("*.svg"):
+            txt = fp.read_text(encoding="utf-8", errors="ignore")
+            m = re.search(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", txt)
+            if m:
+                files[f"{spa_sub}/{fp.stem}.{m.group(1)}"] = base64.b64decode(m.group(2))
+            else:
+                files[f"{spa_sub}/{fp.name}"] = fp.read_bytes()
 
 
 def apply_all(opts: dict, log: list[str], spotify_exe_version: str | None) -> dict:

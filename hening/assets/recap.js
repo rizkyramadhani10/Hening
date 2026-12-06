@@ -22,6 +22,8 @@
     pink: {
       name: "Magenta Silk",
       pill: "/hening/pills/pills-red.webp",
+      mainBg: "/hening/main_bg/red_main_bg.png",
+      bottomBg: "/hening/bottom/red_bottom.png",
       bg: "#1d0b17", surface: "#2c1223", border: "#803262", cardBorder: "#542140",
       accent: "#ff6eb4", glow: "rgba(255,110,180,.28)",
       wash: "#731e50", shellBg: "#150810", shellElevated: "#240f1d", shellHighlight: "#331629", shellSidebar: "#1b0b15"
@@ -29,6 +31,8 @@
     purple: {
       name: "Violet Grid",
       pill: "/hening/pills/pils-pink.webp",
+      mainBg: "/hening/main_bg/pink_main_bg.png",
+      bottomBg: "/hening/bottom/pink_bottom.png",
       bg: "#150b24", surface: "#211238", border: "#6e3fb8", cardBorder: "#48287a",
       accent: "#b57bff", glow: "rgba(181,123,255,.28)",
       wash: "#4c1d95", shellBg: "#10081c", shellElevated: "#1b0f2e", shellHighlight: "#271742", shellSidebar: "#140b24"
@@ -36,6 +40,8 @@
     blue: {
       name: "Sapphire Crystal",
       pill: "/hening/pills/pills-blue.webp",
+      mainBg: "/hening/main_bg/blue_main_bg.png",
+      bottomBg: "/hening/bottom/blue_bottom.png",
       bg: "#091428", surface: "#112240", border: "#2c5aa0", cardBorder: "#1e3d6e",
       accent: "#60a5fa", glow: "rgba(96,165,250,.28)",
       wash: "#1b3f8b", shellBg: "#070f1f", shellElevated: "#0e1d36", shellHighlight: "#162a4d", shellSidebar: "#0a1529"
@@ -43,6 +49,8 @@
     green: {
       name: "Emerald Wave",
       pill: "/hening/pills/pills-green.webp",
+      mainBg: "/hening/main_bg/green_main_bg.png",
+      bottomBg: "/hening/bottom/green_bottom.png",
       bg: "#081912", surface: "#102b20", border: "#207050", cardBorder: "#164d37",
       accent: "#34d399", glow: "rgba(52,211,153,.28)",
       wash: "#0a5e40", shellBg: "#06120d", shellElevated: "#0c2219", shellHighlight: "#133325", shellSidebar: "#081811"
@@ -58,6 +66,44 @@
   }
 
   var currentTheme = loadTheme();
+  var themePreloaded = false;
+
+  function preloadThemes() {
+    if (themePreloaded) return;
+    themePreloaded = true;
+    for (var k in THEMES) {
+      if (!Object.prototype.hasOwnProperty.call(THEMES, k)) continue;
+      var t = THEMES[k];
+      [t.pill, t.mainBg, t.bottomBg].forEach(function (u) {
+        var im = new Image();
+        im.src = u;
+      });
+    }
+  }
+
+  function applyThemeVars(t) {
+    var r = document.documentElement.style;
+    r.setProperty("--hw-bg", t.bg);
+    r.setProperty("--hw-surface", t.surface);
+    r.setProperty("--hw-border", t.border);
+    r.setProperty("--hw-card-border", t.cardBorder);
+    r.setProperty("--hw-accent", t.accent);
+    r.setProperty("--hw-glow", t.glow);
+    r.setProperty("--hw-wash", t.wash);
+    r.setProperty("--hw-shell-bg", t.shellBg);
+    r.setProperty("--hw-shell-elevated", t.shellElevated);
+    r.setProperty("--hw-shell-highlight", t.shellHighlight);
+    r.setProperty("--hw-shell-sidebar", t.shellSidebar);
+    r.setProperty("--hw-pill-img", "url('" + t.pill + "')");
+    r.setProperty("--hw-main-img", "url('" + t.mainBg + "')");
+    r.setProperty("--hw-bottom-img", "url('" + t.bottomBg + "')");
+    r.setProperty("--background-base", t.shellBg, "important");
+    r.setProperty("--background-elevated-base", t.shellElevated, "important");
+    r.setProperty("--background-elevated-highlight", t.shellHighlight, "important");
+    r.setProperty("--background-tinted-base", "rgba(255,255,255,.08)", "important");
+    r.setProperty("--spice-main", t.shellBg, "important");
+    r.setProperty("--spice-sidebar", t.shellSidebar, "important");
+  }
 
   function setTheme(id) {
     if (!THEMES[id]) return;
@@ -75,23 +121,27 @@
 
   function applyThemeCss() {
     var t = THEMES[currentTheme] || THEMES.pink;
-    var old = document.getElementById("hening-theme-css");
-    if (old && old.parentNode) old.parentNode.removeChild(old);
+    applyThemeVars(t);
+    if (document.getElementById("hening-theme-css")) return;
     var s = document.createElement("style");
     s.id = "hening-theme-css";
     s.textContent = [
-      ":root{--hw-bg:" + t.bg + ";--hw-surface:" + t.surface + ";--hw-border:" + t.border + ";--hw-card-border:" + t.cardBorder + ";--hw-accent:" + t.accent + ";--hw-glow:" + t.glow + ";--hw-wash:" + t.wash + ";--hw-shell-bg:" + t.shellBg + ";" +
-        "--background-base:" + t.shellBg + " !important;--background-elevated-base:" + t.shellElevated + " !important;--background-elevated-highlight:" + t.shellHighlight + " !important;--background-tinted-base:rgba(255,255,255,.08) !important;--spice-main:" + t.shellBg + " !important;--spice-sidebar:" + t.shellSidebar + " !important}",
-      ".Root__main-view,.main-view-container{background-color:" + t.shellBg + " !important}",
-      ".Root__nav-bar,.LayoutResizer__resize-bar~div{background-color:" + t.shellSidebar + " !important}",
-      ".Root__top-bar,.Root__now-playing-bar,footer[data-testid='now-playing-bar']{background-color:" + t.shellBg + " !important}",
-      // Kunci warna gradient atas Home supaya tidak berubah abu-abu/kusam saat hover album atau ganti lagu
-      ".kMaYBahSBLOnErF7DLR2{background-color:" + t.wash + " !important;background-image:linear-gradient(180deg," + t.wash + " 0%," + t.shellBg + " 100%) !important}",
-      ".C7cZi_r4kXJXHQfCIkc0,.abaOKiBFYzK4MTa3XHD9{--background-base-high-contrast:" + t.wash + " !important;background-image:linear-gradient(180deg," + t.wash + " 0%,rgba(0,0,0,0) 100%) !important}",
-      "#" + CHIP_ID + "{position:relative;display:inline-flex;align-items:center;justify-content:center;width:112px;height:32px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.22);background-color:" + t.surface + ";background-image:url('" + t.pill + "');background-size:100% 100%;background-position:center;background-repeat:no-repeat;box-shadow:0 2px 12px " + t.glow + ";transition:filter .15s ease,transform .12s ease}",
+      // Transisi halus supaya pergantian tema terasa mengalir, tidak mendadak
+      ".main-view-container,[data-testid='now-playing-bar'],.XvuTwlgQRqJ5NnVLN9ZH,.LiEjwLua6RNBCvlysAT2,#" + CHIP_ID + "{transition:background-color .55s ease,color .45s ease,border-color .55s ease,box-shadow .55s ease,filter .35s ease}",
+      ".LiEjwLua6RNBCvlysAT2,.XvuTwlgQRqJ5NnVLN9ZH{background-color:var(--hw-shell-bg) !important}",
+      ".main-view-container{background-color:var(--hw-shell-bg) !important;background-image:var(--hw-main-img) !important;background-size:cover !important;background-position:center top !important;background-repeat:no-repeat !important}",
+      "[data-testid='now-playing-bar']{background-color:var(--hw-shell-bg) !important;background-image:var(--hw-bottom-img) !important;background-size:cover !important;background-position:center !important;background-repeat:no-repeat !important;border-radius:10px !important;border-top:1px solid rgba(255,255,255,.10) !important}",
+      // Biarkan main_bg menembus di belakang header Home tanpa ditimpa wash abu-abu Spotify
+      ".kMaYBahSBLOnErF7DLR2{background-color:transparent !important;background-image:linear-gradient(180deg,rgba(0,0,0,.06) 0%,rgba(0,0,0,.48) 100%) !important}",
+      ".C7cZi_r4kXJXHQfCIkc0,.abaOKiBFYzK4MTa3XHD9{--background-base-high-contrast:transparent !important;background-image:none !important}",
+      // Kartu shortcut di Home sedikit tembus pandang agar background menyatu hidup
+      "[data-testid='home-page'] [data-testid='shortcut-card'],.Z35BWOA10YGn5uc9YgAp{background-color:rgba(255,255,255,.07) !important;backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.09) !important;transition:background-color .2s ease,border-color .2s ease}",
+      "[data-testid='home-page'] [data-testid='shortcut-card']:hover,.Z35BWOA10YGn5uc9YgAp:hover{background-color:rgba(255,255,255,.13) !important;border-color:rgba(255,255,255,.20) !important}",
+      "#" + CHIP_ID + "{position:relative;display:inline-flex;align-items:center;justify-content:center;width:112px;height:32px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.22);background-color:var(--hw-surface);background-image:var(--hw-pill-img);background-size:100% 100%;background-position:center;background-repeat:no-repeat;box-shadow:0 2px 12px var(--hw-glow)}",
       "#" + CHIP_ID + ":hover{filter:brightness(1.14);transform:translateY(-1px)}"
     ].join("\n");
     document.head.appendChild(s);
+    window.setTimeout(preloadThemes, 3000);
   }
 
   if (window.__heningWrappedLoaded) return;
@@ -408,7 +458,7 @@
       // memakai minmax(0,...) supaya isi kartu memotong diri sendiri, bukan
       // mendorong panel jadi panjang ke bawah.
       P + "{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(0,0,0,.74)}",
-      P + " .hw-box{position:relative;box-sizing:border-box;display:grid;grid-template-rows:auto auto auto;gap:12px;width:min(1040px,96vw);max-height:min(92vh,760px);background:var(--hw-bg,#0b0b0b);color:#fff;border:1px solid var(--hw-border,#4a4a4a);border-radius:18px;padding:20px 22px;box-shadow:0 24px 70px rgba(0,0,0,.75);font-family:'Spotify Mix UI',Segoe UI,sans-serif;overflow:hidden}",
+      P + " .hw-box{position:relative;box-sizing:border-box;display:grid;grid-template-rows:auto auto auto;gap:12px;width:min(1040px,96vw);max-height:min(92vh,760px);background:var(--hw-bg,#0b0b0b);color:#fff;border:1px solid var(--hw-border,#4a4a4a);border-radius:18px;padding:20px 22px;box-shadow:0 24px 70px rgba(0,0,0,.75);font-family:'Spotify Mix UI',Segoe UI,sans-serif;overflow:hidden;transition:background-color .55s ease,border-color .55s ease}",
       // Satu-satunya glow di panel, mengikuti warna tema aktif.
       P + " .hw-box::before{content:'';position:absolute;right:-150px;top:-170px;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,var(--hw-glow,rgba(30,215,96,.16)),transparent 70%);pointer-events:none}",
       P + " button{font-family:inherit;cursor:pointer}",
@@ -429,7 +479,7 @@
       P + " .hw-dot[aria-pressed='true']{border-color:#fff;transform:scale(1.15);box-shadow:0 0 0 2px rgba(255,255,255,.2)}",
       P + " .hw-close{position:absolute;top:8px;right:10px;display:flex;align-items:center;justify-content:center;width:34px;height:34px;background:none;border:0;color:#9a9a9a;font-size:22px;line-height:1;border-radius:9px;z-index:2}",
       P + " .hw-close:hover{color:#fff}",
-      P + " .hw-hero{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0;background:var(--hw-surface,#181818);border:1px solid var(--hw-card-border,#3f3f3f);border-radius:16px;padding:15px 18px;overflow:hidden}",
+      P + " .hw-hero{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0;background:var(--hw-surface,#181818);border:1px solid var(--hw-card-border,#3f3f3f);border-radius:16px;padding:15px 18px;overflow:hidden;transition:background-color .55s ease,border-color .55s ease}",
       P + " .hw-hero-lab{display:flex;align-items:center;gap:7px;color:#a7a7a7;font-size:12px}",
       P + " .hw-hero-lab svg{flex:0 0 auto;width:14px;height:14px}",
       P + " .hw-hero-val{font-size:clamp(24px,3.2vw,40px);font-weight:700;letter-spacing:-.03em;line-height:1.06;text-wrap:balance}",
@@ -440,7 +490,7 @@
       P + " .hw-eq span.on{background:var(--hw-accent,#1ed760)}",
       P + " .hw-eq-cap{display:flex;justify-content:space-between;color:#8a8a8a;font-size:10px;margin-top:2px}",
       P + " .hw-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;min-height:0}",
-      P + " .hw-card{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--hw-surface,#181818);border:1px solid var(--hw-card-border,#3f3f3f);border-radius:16px;padding:14px 15px;overflow:hidden}",
+      P + " .hw-card{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--hw-surface,#181818);border:1px solid var(--hw-card-border,#3f3f3f);border-radius:16px;padding:14px 15px;overflow:hidden;transition:background-color .55s ease,border-color .55s ease}",
       P + " .hw-card::before{content:'';position:absolute;top:0;left:15px;width:22px;height:3px;border-radius:0 0 3px 3px;background:var(--hw-accent,#1ed760)}",
       P + " .hw-card-h{display:flex;align-items:center;gap:8px;flex:0 0 auto}",
       P + " .hw-card-h svg{flex:0 0 auto;width:15px;height:15px}",
