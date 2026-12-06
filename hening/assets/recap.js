@@ -158,7 +158,7 @@
       ".hw-orb.o1{width:480px;height:480px;right:4%;top:8%}",
       ".hw-orb.o2{width:360px;height:360px;left:18%;bottom:14%;animation-duration:18s;animation-delay:-6s;opacity:.35}",
       ".hw-sp{position:absolute;color:var(--hw-accent);animation:hwTwinkle 6s ease-in-out infinite;will-change:transform,opacity}",
-      "body.hw-paused .hw-orb,body.hw-paused .hw-sp,body.hw-paused #hw-pb-fx i{animation-play-state:paused}",
+      "body.hw-paused .hw-orb,body.hw-paused .hw-sp,body.hw-paused #hw-pb-fx i,body.hw-amb-off .hw-orb,body.hw-amb-off .hw-sp{animation-play-state:paused}",
       "@media (prefers-reduced-motion:reduce){.hw-orb,.hw-sp,#hw-pb-fx i{animation:none}}",
       "#" + CHIP_ID + "{position:relative;display:inline-flex;align-items:center;justify-content:center;width:112px;height:32px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.22);background-color:var(--hw-surface);background-image:var(--hw-pill-img);background-size:100% 100%;background-position:center;background-repeat:no-repeat;box-shadow:0 2px 12px var(--hw-glow)}",
       "#" + CHIP_ID + ":hover{filter:brightness(1.14);transform:translateY(-1px)}",
@@ -512,14 +512,12 @@
   }
 
   // ---------- gaya ----------
-  var cssInjected = false;
   function injectCss() {
     // Selalu ganti lembar gaya lama. Kalau hanya "return bila sudah ada",
     // panel bisa memakai CSS versi sebelumnya setelah Hening diperbarui,
     // dan elemen baru seperti .hw-art img tidak punya aturan sama sekali.
     var old = document.getElementById("hening-wrapped-css");
     if (old && old.parentNode) old.parentNode.removeChild(old);
-    cssInjected = true;
     var s = document.createElement("style");
     s.id = "hening-wrapped-css";
     var P = "#" + PANEL_ID;
@@ -1003,6 +1001,9 @@
   function syncLyricsViz(playing) {
     var v = ensureLyricsViz();
     if (v) v.classList.toggle("paused", playing === false);
+    if (document.body) {
+      document.body.classList.toggle("hw-amb-off", !!v || !!document.getElementById(PANEL_ID));
+    }
   }
 
   // ---------- Makna Lagu (Genius API langsung, tanpa backend & tanpa AI) ----------

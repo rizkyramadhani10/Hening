@@ -81,18 +81,6 @@ def _apply_live(pid: int) -> dict:
     return native.apply(pid=pid)
 
 
-def _wait_module(script, deadline: float) -> bool:
-    """Poll the injected script until Spotify.dll is mapped."""
-    while time.time() < deadline:
-        try:
-            if script.exports_sync.modbase():
-                return True
-        except Exception:
-            pass
-        time.sleep(0.05)
-    return False
-
-
 def launch() -> int:
     exe = _spotify_exe()
     if not exe.exists():
@@ -101,15 +89,25 @@ def launch() -> int:
 
     pid = _pid()
     if pid:
-        # Already open (or minimized to tray / still shutting down): patch the
-        # live process AND invoke Spotify.exe so its single-instance IPC brings
-        # the window up or spawns cleanly if the old PID was exiting.
+        # Angkat jendela Spotify lebih dulu agar terasa instan, lalu pastikan
+        # patch native terpasang (skip write jika sudah terpasang).
+        subprocess.Popen([str(exe)], close_fds=True, creationflags=NOWIN)
         try:
-            res = _apply_live(pid)
-            _log(f"launch: attach existing pid={pid} applied={len(res.get('applied', []))}")
+            from . import native
+
+            plan = native.build_plan()["plan"]
+            session, script = native.attach(pid)
+            try:
+                st = script.exports_sync.verify(plan)
+                if st.get("slots") == native.SLOT_PRED_PATCH.hex():
+                    _log(f"launch: existing pid={pid} already patched")
+                else:
+                    done = script.exports_sync.apply(plan)
+                    _log(f"launch: attach existing pid={pid} applied={len(done)}")
+            finally:
+                session.detach()
         except Exception as exc:
             _log(f"launch: gagal patch proses lama ({exc})")
-        subprocess.Popen([str(exe)], close_fds=True, creationflags=NOWIN)
         return 0
 
     from . import native
