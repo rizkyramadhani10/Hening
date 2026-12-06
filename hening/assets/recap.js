@@ -22,7 +22,13 @@
 
   // ---------- penyimpanan ----------
   function emptyState() {
-    return { version: 2, since: new Date().toISOString(), days: {}, hours: {}, artists: {}, tracks: {} };
+    return {
+      version: 2, since: new Date().toISOString(),
+      days: {}, hours: {}, artists: {}, tracks: {},
+      // Peta nama -> URL gambar, dikumpulkan dari lagu yang benar-benar diputar.
+      // Tidak ada request tambahan: URL-nya sudah ada di now playing bar.
+      art: {}
+    };
   }
 
   function load() {
@@ -37,6 +43,7 @@
       if (d.hours && typeof d.hours === "object") s.hours = d.hours;
       if (d.artists && typeof d.artists === "object") s.artists = d.artists;
       if (d.tracks && typeof d.tracks === "object") s.tracks = d.tracks;
+      if (d.art && typeof d.art === "object") s.art = d.art;
     } catch (e) {}
     return s;
   }
@@ -108,6 +115,46 @@
     return null;
   }
 
+  // Cover untuk lagu yang sedang diputar. Diambil dari elemen gambar yang sudah
+  // ada di halaman, jadi nol request dan nol biaya: Spotify sendiri yang memuat.
+  function readArt() {
+    // 1) mediaSession: sumber paling rapi, tidak bergantung struktur DOM.
+    try {
+      var ms = window.navigator.mediaSession;
+      var md = ms && ms.metadata;
+      if (md && md.artwork && md.artwork.length) {
+        var best = "", bestW = 0;
+        for (var i = 0; i < md.artwork.length; i++) {
+          var a = md.artwork[i];
+          if (!a || !a.src) continue;
+          var w = parseInt(String(a.sizes || "").split("x")[0], 10) || 0;
+          if (w >= 64 && w > bestW) { bestW = w; best = a.src; }
+        }
+        if (!best) best = md.artwork[md.artwork.length - 1].src;
+        if (best) return best;
+      }
+    } catch (e) {}
+
+    // 2) DOM now playing bar: pilih gambar terbesar yang sudah termuat.
+    var sel = ['[data-testid="cover-art-image"]',
+               '[data-testid="now-playing-widget"] img[src*="i.scdn.co"]',
+               '[data-testid="context-item-image"]',
+               '[data-testid="now-playing-bar"] img[src*="i.scdn.co"]'];
+    for (var s = 0; s < sel.length; s++) {
+      var els = document.querySelectorAll(sel[s]);
+      var pick = "", pickW = 0;
+      for (var j = 0; j < els.length; j++) {
+        var el = els[j];
+        var src = el.currentSrc || el.src || "";
+        if (!src || src.indexOf("i.scdn.co") < 0) continue;
+        var nw = el.naturalWidth || 0;
+        if (nw > pickW) { pickW = nw; pick = src; }
+      }
+      if (pick) return pick;
+    }
+    return "";
+  }
+
   function readMeta() {
     // Judul dari tautan lagu, artis dari baris kedua; dua-duanya di now playing bar.
     var title = "";
@@ -138,7 +185,10 @@
     obj[key] = (obj[key] || 0) + minutes;
   }
 
-  function add(ms) {
+  var lastMetaKey = "";
+  var stableTicks = 0;
+
+  function add(ms, allowArt) {
     var minutes = ms / 60000;
     if (!(minutes > 0)) return;
     var now = new Date();
@@ -153,7 +203,16 @@
       if (!state.artists[dk]) state.artists[dk] = {};
       if (!state.tracks[dk]) state.tracks[dk] = {};
       if (meta.artist) bump(state.artists[dk], meta.artist, minutes);
-      bump(state.tracks[dk], meta.artist ? meta.artist + " \u00b7 " + meta.title : meta.title, minutes);
+      var tkey = meta.artist ? meta.artist + " \u00b7 " + meta.title : meta.title;
+      if (tkey === lastMetaKey) stableTicks++;
+      else { lastMetaKey = tkey; stableTicks = 1; }
+      bump(state.tracks[dk], tkey, minutes);
+      // Simpan cover sekali per nama. Tunggu 2 tick beruntun pada lagu yang sama
+      // supaya DOM cover art sudah berganti setelah perpindahan lagu.
+      if (!state.art[tkey] && (allowArt || stableTicks >= 2)) {
+        var cover = readArt();
+        if (cover) state.art[tkey] = cover;
+      }
     }
     save();
   }
@@ -258,7 +317,11 @@
   // ---------- gaya ----------
   var cssInjected = false;
   function injectCss() {
-    if (cssInjected || document.getElementById("hening-wrapped-css")) return;
+    // Selalu ganti lembar gaya lama. Kalau hanya "return bila sudah ada",
+    // panel bisa memakai CSS versi sebelumnya setelah Hening diperbarui,
+    // dan elemen baru seperti .hw-art img tidak punya aturan sama sekali.
+    var old = document.getElementById("hening-wrapped-css");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
     cssInjected = true;
     var s = document.createElement("style");
     s.id = "hening-wrapped-css";
@@ -268,7 +331,7 @@
       // memakai minmax(0,...) supaya isi kartu memotong diri sendiri, bukan
       // mendorong panel jadi panjang ke bawah.
       P + "{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(0,0,0,.74)}",
-      P + " .hw-box{position:relative;box-sizing:border-box;display:grid;grid-template-rows:auto auto auto;gap:12px;width:min(1040px,96vw);max-height:min(92vh,760px);background:#0b0b0b;color:#fff;border:1px solid #1f1f1f;border-radius:18px;padding:20px 22px;box-shadow:0 24px 70px rgba(0,0,0,.7);font-family:'Spotify Mix UI',Segoe UI,sans-serif;overflow:hidden}",
+      P + " .hw-box{position:relative;box-sizing:border-box;display:grid;grid-template-rows:auto auto auto;gap:12px;width:min(1040px,96vw);max-height:min(92vh,760px);background:#0b0b0b;color:#fff;border:1px solid #4a4a4a;border-radius:18px;padding:20px 22px;box-shadow:0 24px 70px rgba(0,0,0,.7);font-family:'Spotify Mix UI',Segoe UI,sans-serif;overflow:hidden}",
       // Satu-satunya glow di panel, dipakai sebagai tanda identitas Wrapped
       // (rujukan desainnya memang begitu), bukan hiasan di semua elemen.
       P + " .hw-box::before{content:'';position:absolute;right:-150px;top:-170px;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,rgba(30,215,96,.16),rgba(30,215,96,0) 70%);pointer-events:none}",
@@ -285,37 +348,44 @@
       P + " .hw-tab[aria-pressed='true']{background:#fff;color:#111;border-color:#fff;font-weight:600}",
       P + " .hw-close{position:absolute;top:8px;right:10px;display:flex;align-items:center;justify-content:center;width:34px;height:34px;background:none;border:0;color:#9a9a9a;font-size:22px;line-height:1;border-radius:9px;z-index:2}",
       P + " .hw-close:hover{color:#fff}",
-      P + " .hw-hero{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0;background:#121212;border-radius:16px;padding:15px 18px;overflow:hidden}",
+      P + " .hw-hero{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0;background:#181818;border:1px solid #3f3f3f;border-radius:16px;padding:15px 18px;overflow:hidden}",
       P + " .hw-hero-lab{display:flex;align-items:center;gap:7px;color:#a7a7a7;font-size:12px}",
       P + " .hw-hero-lab svg{flex:0 0 auto;width:14px;height:14px}",
       P + " .hw-hero-val{font-size:clamp(24px,3.2vw,40px);font-weight:700;letter-spacing:-.03em;line-height:1.06;text-wrap:balance}",
       // Batang equalizer ini bukan hiasan: 24 batang = menit dengar per jam,
       // jadi grafiknya sekaligus menjawab "kapan aku paling sering dengar".
       P + " .hw-eq{margin-top:auto;display:flex;align-items:flex-end;gap:3px;height:52px}",
-      P + " .hw-eq span{flex:1;background:#262626;border-radius:2px;min-height:3px}",
+      P + " .hw-eq span{flex:1;background:#2f2f2f;border-radius:2px;min-height:3px}",
       P + " .hw-eq span.on{background:#1ed760}",
       P + " .hw-eq-cap{display:flex;justify-content:space-between;color:#8a8a8a;font-size:10px;margin-top:2px}",
       P + " .hw-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;min-height:0}",
-      P + " .hw-card{display:flex;flex-direction:column;min-height:0;min-width:0;background:#121212;border-radius:16px;padding:14px 15px;overflow:hidden}",
+      P + " .hw-card{display:flex;flex-direction:column;min-height:0;min-width:0;background:#181818;border:1px solid #3f3f3f;border-radius:16px;padding:14px 15px;overflow:hidden}",
       P + " .hw-card-h{display:flex;align-items:center;gap:8px;flex:0 0 auto}",
       P + " .hw-card-h svg{flex:0 0 auto;width:15px;height:15px}",
       P + " .hw-card-h h3{margin:0;font-size:12.5px;font-weight:600;color:#fff;letter-spacing:0}",
       P + " .hw-list{list-style:none;margin:9px 0 0;padding:0;display:flex;flex-direction:column;justify-content:space-between;gap:3px;flex:1;min-height:0;overflow:hidden}",
       P + " .hw-list li{display:flex;align-items:center;gap:9px;min-height:0;font-size:13px;line-height:1.2}",
       P + " .hw-rank{flex:0 0 12px;color:#8a8a8a;font-size:11px;font-variant-numeric:tabular-nums}",
-      P + " .hw-art{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:#282828;color:#a7a7a7;font-size:10px;font-weight:700;text-transform:uppercase;overflow:hidden}",
+      P + " .hw-art{position:relative;flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:#2a2a2a;color:#a7a7a7;font-size:10px;font-weight:700;text-transform:uppercase;overflow:hidden;border:1px solid #3a3a3a}",
+      P + " .hw-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}",
+      P + " .hw-art-i{font-style:normal}",
+      P + " .hw-art.has-img .hw-art-i{visibility:hidden}",
       P + " .hw-art.sq{border-radius:5px}",
-      P + " .hw-name{flex:1;min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}",
+      P + " .hw-name{flex:1;min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25;overflow-wrap:anywhere}",
+      P + " .hw-sub2{color:#8a8a8a}",
       P + " .hw-val{flex:0 0 auto;color:#9a9a9a;font-size:11px;font-variant-numeric:tabular-nums}",
       P + " .hw-stat{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:12.5px;min-width:0}",
       P + " .hw-stat svg{flex:0 0 auto;width:14px;height:14px}",
       P + " .hw-stat b{margin-left:auto;flex:0 0 auto;background:#1e1e1e;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:600;color:#eaeaea}",
-      P + " .hw-sep{height:1px;background:#1e1e1e;margin:10px 0 8px;flex:0 0 auto}",
+      P + " .hw-sep{height:1px;background:#2c2c2c;margin:10px 0 8px;flex:0 0 auto}",
       P + " .hw-mini-cap{color:#8a8a8a;font-size:10.5px;line-height:1.4;margin-bottom:7px}",
       P + " .hw-thumbs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:auto}",
-      P + " .hw-thumbs i{display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;border-radius:5px;background:#242424;color:#8a8a8a;font-size:10px;font-style:normal;font-weight:700;text-transform:uppercase;overflow:hidden}",
+      P + " .hw-thumbs i{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;border-radius:6px;background:#242424;color:#8a8a8a;font-size:10px;font-style:normal;font-weight:700;text-transform:uppercase;overflow:hidden;border:1px solid #333}",
+      P + " .hw-thumbs i img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}",
+      P + " .hw-thumbs i b{font-weight:700}",
+      P + " .hw-thumbs i.has-img b{visibility:hidden}",
       P + " .hw-empty{color:#8a8a8a;font-size:12px;line-height:1.5;padding:6px 0}",
-      P + " .hw-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#8a8a8a;font-size:10.5px;border-top:1px solid #1c1c1c;padding-top:9px}",
+      P + " .hw-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#8a8a8a;font-size:10.5px;border-top:1px solid #2c2c2c;padding-top:9px}",
       P + " .hw-reset{background:none;border:1px solid #333;color:#9a9a9a;border-radius:999px;padding:7px 13px;font-size:10.5px;line-height:1.2;min-height:30px}",
       P + " .hw-reset:hover{border-color:#f15e6c;color:#f15e6c}",
       P + " .hw-tab:focus-visible," + P + " .hw-close:focus-visible," + P + " .hw-reset:focus-visible{outline:2px solid #1ed760;outline-offset:2px}",
@@ -358,26 +428,152 @@
   };
 
   function initials(s) {
-    var parts = String(s).split(/[\s·]+/).filter(function (x) { return x; });
+    var parts = String(s).split(/[\s\u00b7\-–—\/()\[\]]+/).filter(function (x) {
+      return x && /[A-Za-z0-9]/.test(x);
+    });
     if (!parts.length) return "?";
     if (parts.length === 1) return parts[0].slice(0, 2);
     return (parts[0][0] + parts[1][0]);
   }
 
-  // Satu baris daftar: peringkat, keping inisial (bukan gambar palsu), nama,
-  // dan nilai menit di kanan.
-  function buildRows(list, emptyText, square) {
+  // Spotify mengirim beberapa ukuran; ambil yang paling kecil tapi masih tajam
+  // (>=64px) supaya tidak menarik file 640px untuk kotak 32px.
+  function pickArt(sources) {
+    if (!sources || !sources.length) return "";
+    var best = "", bestH = 1e9;
+    for (var i = 0; i < sources.length; i++) {
+      var s = sources[i];
+      if (!s || !s.url) continue;
+      var h = s.height || 0;
+      if (h >= 64 && h < bestH) { bestH = h; best = s.url; }
+    }
+    if (!best) best = sources[0].url || "";
+    return best ? best.replace(/^https:\/\/i\.scdn\.co\//, "https://i.scdn.co/") : "";
+  }
+
+  function artKey(s) { return String(s).toLowerCase().replace(/\s+/g, " ").trim(); }
+
+  // Nama di rekap lokal dan nama di API tidak selalu identik: ada akhiran
+  // "- Remastered", "(feat. X)", "(Extended Version)", dll. Buat beberapa
+  // bentuk kunci supaya pencocokan gambar tidak gagal karena itu.
+  function nameVariants(s) {
+    var raw = artKey(s), out = [raw];
+    var cut = raw.split(" - ")[0];
+    if (cut !== raw) out.push(cut);
+    var noParen = raw.replace(/\s*\([^)]*\)/g, "").replace(/\s*\[[^\]]*\]/g, "").trim();
+    if (noParen && noParen !== raw) out.push(noParen);
+    var noFeat = raw.replace(/\s*feat\..*$/, "").replace(/\s*ft\..*$/, "").trim();
+    if (noFeat && noFeat !== raw) out.push(noFeat);
+    return out;
+  }
+
+  function lookupArt(pool, name) {
+    var keys = nameVariants(name);
+    for (var i = 0; i < keys.length; i++) if (pool[keys[i]]) return pool[keys[i]];
+    // pencocokan longgar terakhir: awalan nama yang sama
+    for (var j = 0; j < keys.length; j++) {
+      var k = keys[j];
+      if (k.length < 4) continue;
+      for (var p2 in pool) {
+        if (p2.indexOf(k) === 0 || k.indexOf(p2) === 0) return pool[p2];
+      }
+    }
+    return "";
+  }
+
+  // Peta nama -> URL gambar dari userTopContent. Dipakai untuk menambal foto
+  // asli ke daftar yang menitnya dihitung lokal.
+  var artMap = { artists: {}, tracks: {} };
+
+  function buildArtMap() {
+    artMap = { artists: {}, tracks: {} };
+    if (!apiTop) return;
+    var i;
+    for (i = 0; i < apiTop.artists.length; i++) {
+      var a = apiTop.artists[i];
+      if (a.art) artMap.artists[artKey(a.name)] = a.art;
+    }
+    for (i = 0; i < apiTop.tracks.length; i++) {
+      var t = apiTop.tracks[i];
+      if (t.art) {
+        artMap.tracks[artKey(t.name)] = t.art;
+        if (t.artist) artMap.tracks[artKey(t.artist + " \u00b7 " + t.name)] = t.art;
+      }
+    }
+  }
+
+  // Isi state.art untuk data lama yang tercatat sebelum cover ikut disimpan.
+  // Sumbernya peta dari API (satu kali, saat panel pertama dibuka); kalau tidak
+  // ada di sana, biarkan inisial. Tidak ada request baru di sini.
+  function backfillArt() {
+    if (!state.art) state.art = {};
+    var added = 0, dk, k, url;
+    for (dk in state.artists) {
+      for (k in state.artists[dk]) {
+        if (state.art[k]) continue;
+        url = lookupArt(artMap.artists, k);
+        if (url) { state.art[k] = url; added++; }
+      }
+    }
+    for (dk in state.tracks) {
+      for (k in state.tracks[dk]) {
+        if (state.art[k]) continue;
+        var dot = k.indexOf(" \u00b7 ");
+        var nm = dot > 0 ? k.slice(dot + 3) : k;
+        url = lookupArt(artMap.tracks, nm) || lookupArt(artMap.tracks, k);
+        if (url) { state.art[k] = url; added++; }
+      }
+    }
+    if (added) save();
+    return added;
+  }
+
+  // Foto asli kalau ada URL; inisial cuma cadangan saat gambar gagal dimuat.
+  // Inisial disembunyikan lewat .has-img supaya tidak menumpuk di atas foto.
+  function artHtml(url, initialsTxt, square) {
+    var cls = "hw-art" + (square ? " sq" : "") + (url ? " has-img" : "");
+    if (!url) return '<span class="' + cls + '"><i class="hw-art-i">' + esc(initialsTxt) + '</i></span>';
+    return '<span class="' + cls + '"><img src="' + esc(url) + '" alt="" loading="lazy" ' +
+      'onerror="this.parentNode.classList.remove(\'has-img\'); this.remove()">' +
+      '<i class="hw-art-i">' + esc(initialsTxt) + '</i></span>';
+  }
+
+  function artistTrackFallback(artistName) {
+    if (!state.art || !artistName) return "";
+    var pref = artKey(artistName) + " \u00b7 ";
+    for (var k in state.art) {
+      if (!Object.prototype.hasOwnProperty.call(state.art, k) || !state.art[k]) continue;
+      if (artKey(k).indexOf(pref) === 0) return state.art[k];
+    }
+    return "";
+  }
+
+  // Satu baris daftar: peringkat, foto/inisial, nama, dan nilai menit di kanan.
+  function buildRows(list, emptyText, square, which) {
     if (!list.length) return '<div class="hw-empty">' + esc(emptyText || "Belum ada data di rentang ini.") + '</div>';
     var html = "";
     for (var i = 0; i < list.length; i++) {
       var raw = String(list[i][0]);
       var name = raw, sub = "";
+      // Nama tersimpan sebagai "Artis \u00b7 Lagu" untuk lagu.
       var dot = raw.indexOf(" \u00b7 ");
       if (dot > 0) { sub = raw.slice(0, dot); name = raw.slice(dot + 3); }
+      // Urutan sumber gambar:
+      // 1) cover/foto yang sudah tersimpan di state.art untuk item ini,
+      // 2) peta API (lagu untuk lagu, artis untuk artis),
+      // 3) cadangan lintas-entitas (lagu -> foto artis; artis -> cover lagunya),
+      // 4) inisial.
+      var pool = which === "tracks" ? artMap.tracks : artMap.artists;
+      var url = (state.art && state.art[raw]) || (state.art && state.art[name]) || "";
+      if (!url) url = lookupArt(pool, name) || (which === "tracks" ? lookupArt(pool, raw) : "");
+      if (!url && which === "tracks" && sub) {
+        url = (state.art && state.art[sub]) || lookupArt(artMap.artists, sub) || "";
+      }
+      if (!url && which === "artists") url = artistTrackFallback(name);
       html += '<li><span class="hw-rank">' + (i + 1) + '</span>' +
-        '<span class="hw-art' + (square ? " sq" : "") + '">' + esc(initials(name)) + '</span>' +
-        '<span class="hw-name" title="' + esc(name) + '">' + esc(name) +
-          (sub ? ' <span style="color:#8a8a8a">' + esc(sub) + '</span>' : "") + '</span>' +
+        artHtml(url, initials(name), square) +
+        '<span class="hw-name" title="' + esc(raw) + '">' + esc(name) +
+          (sub ? '<span class="hw-sub2"> ' + esc(sub) + '</span>' : "") + '</span>' +
         '<span class="hw-val">' + esc(fmtMin(list[i][1])) + '</span></li>';
     }
     return '<ul class="hw-list">' + html + '</ul>';
@@ -385,16 +581,24 @@
 
   var apiTop = null;      // hasil userTopContent (4 minggu terakhir), null = belum dapat
   var apiTried = false;
+  var apiLoading = false;
 
   function apiThumbsHtml() {
-    if (!apiTried) return '<div class="hw-empty">Memuat dari Spotify...</div>';
+    if (apiLoading || (!apiTried && !apiTop)) return '<div class="hw-empty">Memuat dari Spotify...</div>';
     if (!apiTop || !apiTop.tracks.length) {
       return '<div class="hw-empty">Spotify tidak mengirim daftar teratas. Biasanya sesi belum siap atau akun gratis.</div>';
     }
     var html = '<div class="hw-thumbs">';
     for (var i = 0; i < Math.min(5, apiTop.tracks.length); i++) {
       var t = apiTop.tracks[i];
-      html += '<i title="' + esc(t.artist + " - " + t.name) + '">' + esc(initials(t.name)) + '</i>';
+      var tip = esc(t.artist + " - " + t.name);
+      var ini = esc(initials(t.name));
+      var lurl = (state.art && (state.art[t.artist + " \u00b7 " + t.name] || state.art[t.name])) || t.art || "";
+      html += lurl
+        ? '<i class="has-img" title="' + tip + '"><img src="' + esc(lurl) + '" alt="" loading="lazy" ' +
+          'onerror="this.parentNode.classList.remove(\'has-img\'); this.remove()">' +
+          '<b>' + ini + '</b></i>'
+        : '<i title="' + tip + '"><b>' + ini + '</b></i>';
     }
     return html + '</div>';
   }
@@ -445,9 +649,9 @@
       '</div>' +
       '<div class="hw-cards">' +
         '<div class="hw-card"><div class="hw-card-h">' + ICON.spark + '<h3>Artis teratas</h3></div>' +
-          buildRows(topList(agg.artists, 4), "Belum ada data artis di rentang ini.", false) + '</div>' +
+          buildRows(topList(agg.artists, 4), "Belum ada data artis di rentang ini.", false, "artists") + '</div>' +
         '<div class="hw-card"><div class="hw-card-h">' + ICON.note + '<h3>Lagu teratas</h3></div>' +
-          buildRows(topList(agg.tracks, 4), "Belum ada data lagu di rentang ini.", true) + '</div>' +
+          buildRows(topList(agg.tracks, 4), "Belum ada data lagu di rentang ini.", true, "tracks") + '</div>' +
         '<div class="hw-card"><div class="hw-card-h">' + ICON.flame + '<h3>Runtutan</h3></div>' +
           '<div class="hw-stat">' + ICON.cal + '<span>Hari beruntun dengar</span><b>' + streak() + ' hari</b></div>' +
           '<div class="hw-stat">' + ICON.flame + '<span>Hari aktif</span><b>' + agg.days + ' hari</b></div>' +
@@ -466,11 +670,13 @@
       tabs[i].addEventListener("click", function (ev) {
         currentRange = ev.currentTarget.getAttribute("data-range");
         renderPanel(box);
+        if (apiTop) fillMissingVisibleArt(box);
       });
     }
     box.querySelector(".hw-reset").addEventListener("click", function () {
       if (!window.confirm("Hapus semua data rekap di perangkat ini?")) return;
       state = emptyState();
+      searchedMissing = {};
       try {
         window.localStorage.removeItem(KEY);
         window.localStorage.removeItem(OLD_KEY);
@@ -504,8 +710,11 @@
     wrap.appendChild(box);
     wrap.addEventListener("click", function (e) { if (e.target === wrap) closePanel(); });
     document.body.appendChild(wrap);
+    buildArtMap();
+    backfillArt();
     renderPanel(box);
     loadApiOnce(box);
+    if (apiTop) fillMissingVisibleArt(box);
     var closeBtn = box.querySelector(".hw-close");
     if (closeBtn) closeBtn.focus();
     window.__heningWrappedEsc = function (e) {
@@ -601,6 +810,42 @@
 
   // ---------- API internal: artis dan lagu teratas ----------
   var token = null;
+
+  function setToken(t) {
+    if (!t) return;
+    var wasEmpty = !token;
+    token = t;
+    // Kalau panel sudah dibuka sebelum token tertangkap, langsung picu muat ulang.
+    if (wasEmpty && !apiTop && !apiLoading) {
+      apiTried = false;
+      var live = document.getElementById(PANEL_ID);
+      if (live) loadApiOnce(live.querySelector(".hw-box"));
+    }
+  }
+
+  // Spotify kadang memakai XHR, bukan fetch. Hook dua-duanya.
+  (function hookXhr() {
+    try {
+      var open = XMLHttpRequest.prototype.open;
+      var setH = XMLHttpRequest.prototype.setRequestHeader;
+      XMLHttpRequest.prototype.open = function (m, u) {
+        try { this.__heningUrl = String(u || ""); } catch (e) {}
+        return open.apply(this, arguments);
+      };
+      XMLHttpRequest.prototype.setRequestHeader = function (k, v) {
+        try {
+          var u = this.__heningUrl || "";
+          if (u.indexOf("api-partner.spotify.com") >= 0 || u.indexOf("spclient") >= 0) {
+            if (String(k).toLowerCase() === "authorization" && String(v).indexOf("Bearer ") === 0) {
+              setToken(String(v).slice(7));
+            }
+          }
+        } catch (e) {}
+        return setH.apply(this, arguments);
+      };
+    } catch (e) {}
+  })();
+
   var realFetch = window.fetch;
   if (typeof realFetch === "function") {
     window.fetch = function (input, init) {
@@ -610,10 +855,10 @@
           var h = (init && init.headers) || (input && input.headers);
           if (h && typeof h.get === "function") {
             var a = h.get("Authorization") || h.get("authorization");
-            if (a && a.indexOf("Bearer ") === 0) token = a.slice(7);
+            if (a && a.indexOf("Bearer ") === 0) setToken(a.slice(7));
           } else if (h && typeof h === "object") {
             var a2 = h.Authorization || h.authorization;
-            if (a2 && String(a2).indexOf("Bearer ") === 0) token = String(a2).slice(7);
+            if (a2 && String(a2).indexOf("Bearer ") === 0) setToken(String(a2).slice(7));
           }
         }
       } catch (e) {}
@@ -622,15 +867,161 @@
   }
 
   var TOP_HASH = "61b7353d3625780022dbc63d459eb64cd609e7e5e2a820f9160d65030efe2e15";
+  var SEARCH_ARTISTS_HASH = "7bf95d754fdbe32c8b161fbbe54d1ae50974900df4dce4c8f1afcbcad153224d";
+  var SEARCH_TRACKS_HASH = "b02683192a98dde7966b5e6655a79eeb62713eab703eda9902c932818dd52751";
+  var extraTermsDone = false;
+  var searchedMissing = {};
+
+  function mergeArtMap(res) {
+    if (!res) return;
+    var i;
+    for (i = 0; i < (res.artists || []).length; i++) {
+      var a = res.artists[i];
+      if (a.art && !artMap.artists[artKey(a.name)]) artMap.artists[artKey(a.name)] = a.art;
+    }
+    for (i = 0; i < (res.tracks || []).length; i++) {
+      var t = res.tracks[i];
+      if (t.art) {
+        if (!artMap.tracks[artKey(t.name)]) artMap.tracks[artKey(t.name)] = t.art;
+        if (t.artist && !artMap.tracks[artKey(t.artist + " \u00b7 " + t.name)]) {
+          artMap.tracks[artKey(t.artist + " \u00b7 " + t.name)] = t.art;
+        }
+      }
+    }
+  }
+
+  function searchArt(kind, query, hintArtist) {
+    if (!token || !query) return Promise.resolve("");
+    var isTrack = kind === "tracks";
+    var body = {
+      variables: {
+        searchTerm: query,
+        offset: 0,
+        limit: 5,
+        numberOfTopResults: 5,
+        includeAudiobooks: false,
+        includePreReleases: false,
+        includeAlbumPreReleases: false
+      },
+      operationName: isTrack ? "searchTracks" : "searchArtists",
+      extensions: { persistedQuery: { version: 1, sha256Hash: isTrack ? SEARCH_TRACKS_HASH : SEARCH_ARTISTS_HASH } }
+    };
+    return realFetch("https://api-partner.spotify.com/pathfinder/v1/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      var sv = j && j.data && j.data.searchV2;
+      if (!sv) return "";
+      var items = isTrack ? (sv.tracksV2 && sv.tracksV2.items) : (sv.artists && sv.artists.items);
+      if (!items || !items.length) return "";
+      var fallback = "";
+      var wantArtist = hintArtist ? artKey(hintArtist) : "";
+      for (var i = 0; i < items.length; i++) {
+        var d = isTrack
+          ? ((items[i] && items[i].item && items[i].item.data) || (items[i] && items[i].data))
+          : (items[i] && (items[i].data || items[i]));
+        if (!d) continue;
+        var src = isTrack
+          ? (d.albumOfTrack && d.albumOfTrack.coverArt && d.albumOfTrack.coverArt.sources)
+          : (d.visuals && d.visuals.avatarImage && d.visuals.avatarImage.sources);
+        var url = pickArt(src);
+        if (!url) continue;
+        if (!fallback) fallback = url;
+        if (!isTrack) {
+          var aname = artKey((d.profile && d.profile.name) || d.name || "");
+          if (aname && aname === artKey(query)) return url;
+        } else if (wantArtist) {
+          var tArtist = artKey((d.artists && d.artists.items && d.artists.items[0] &&
+            d.artists.items[0].profile && d.artists.items[0].profile.name) || "");
+          if (tArtist && (tArtist.indexOf(wantArtist) >= 0 || wantArtist.indexOf(tArtist) >= 0)) return url;
+        }
+      }
+      return fallback;
+    }).catch(function () { return ""; });
+  }
+
+  function cleanTrackQuery(raw) {
+    var dot = raw.indexOf(" \u00b7 ");
+    var artist = dot > 0 ? raw.slice(0, dot) : "";
+    var title = dot > 0 ? raw.slice(dot + 3) : raw;
+    title = title.split(" - ")[0].replace(/\s*\([^)]*\)/g, "").replace(/\s*\[[^\]]*\]/g, "").trim() || title;
+    return { q: (artist ? title + " " + artist : title), artist: artist };
+  }
+
+  function fillMissingVisibleArt(box) {
+    if (!token) return;
+    var agg = aggregate(currentRange);
+    var artists = topList(agg.artists, 4);
+    var tracks = topList(agg.tracks, 4);
+    var jobs = [];
+
+    function collectMissing() {
+      var m = [];
+      for (var i = 0; i < artists.length; i++) {
+        var ak = String(artists[i][0]);
+        if (state.art[ak] || lookupArt(artMap.artists, ak) || searchedMissing["a:" + ak]) continue;
+        m.push({ kind: "artists", key: ak, q: ak, hint: "" });
+      }
+      for (var j = 0; j < tracks.length; j++) {
+        var tk = String(tracks[j][0]);
+        var dot = tk.indexOf(" \u00b7 ");
+        var nm = dot > 0 ? tk.slice(dot + 3) : tk;
+        if (state.art[tk] || state.art[nm] || lookupArt(artMap.tracks, nm) || lookupArt(artMap.tracks, tk) || searchedMissing["t:" + tk]) continue;
+        var cq = cleanTrackQuery(tk);
+        m.push({ kind: "tracks", key: tk, q: cq.q, hint: cq.artist });
+      }
+      return m;
+    }
+
+    var missing = collectMissing();
+    if (!missing.length) return;
+
+    var prep = (!extraTermsDone)
+      ? (extraTermsDone = true, Promise.all([fetchTop("MEDIUM_TERM"), fetchTop("LONG_TERM")]).then(function (rs) {
+          var changed = false;
+          for (var i = 0; i < rs.length; i++) {
+            if (rs[i]) { mergeArtMap(rs[i]); changed = true; }
+          }
+          if (changed && backfillArt()) {
+            var live = document.getElementById(PANEL_ID);
+            if (live) renderPanel(live.querySelector(".hw-box") || box);
+          }
+        }))
+      : Promise.resolve();
+
+    prep.then(function () {
+      var rest = collectMissing();
+      if (!rest.length) return;
+      for (var i = 0; i < rest.length; i++) {
+        (function (item) {
+          searchedMissing[(item.kind === "artists" ? "a:" : "t:") + item.key] = true;
+          jobs.push(searchArt(item.kind, item.q, item.hint).then(function (url) {
+            if (url) { state.art[item.key] = url; return 1; }
+            return 0;
+          }));
+        })(rest[i]);
+      }
+      return Promise.all(jobs).then(function (hits) {
+        var any = false;
+        for (var k = 0; k < hits.length; k++) if (hits[k]) any = true;
+        if (any) {
+          save();
+          var live = document.getElementById(PANEL_ID);
+          if (live) renderPanel(live.querySelector(".hw-box") || box);
+        }
+      });
+    });
+  }
 
   function fetchTop(timeRange) {
     if (!token) return Promise.resolve(null);
     var body = {
       variables: {
         includeTopArtists: true,
-        topArtistsInput: { offset: 0, limit: 20, sortBy: "AFFINITY", timeRange: timeRange },
+        topArtistsInput: { offset: 0, limit: 50, sortBy: "AFFINITY", timeRange: timeRange },
         includeTopTracks: true,
-        topTracksInput: { offset: 0, limit: 20, sortBy: "AFFINITY", timeRange: timeRange }
+        topTracksInput: { offset: 0, limit: 50, sortBy: "AFFINITY", timeRange: timeRange }
       },
       operationName: "userTopContent",
       extensions: { persistedQuery: { version: 1, sha256Hash: TOP_HASH } }
@@ -647,7 +1038,12 @@
       if (ta && ta.items) {
         for (var i = 0; i < ta.items.length; i++) {
           var d = ta.items[i] && ta.items[i].data;
-          if (d && d.name) out.artists.push({ name: d.name, uri: d.uri });
+          if (!d) continue;
+          // Artis menaruh nama di profile.name, bukan name langsung.
+          var nm = (d.profile && d.profile.name) || d.name;
+          if (!nm) continue;
+          var av = d.visuals && d.visuals.avatarImage;
+          out.artists.push({ name: nm, uri: d.uri, art: pickArt(av && av.sources) });
         }
       }
       if (tt && tt.items) {
@@ -655,20 +1051,47 @@
           var t = tt.items[k] && tt.items[k].data;
           if (!t || !t.name) continue;
           var who = (t.artists && t.artists.items && t.artists.items[0] && t.artists.items[0].profile && t.artists.items[0].profile.name) || "";
-          out.tracks.push({ name: t.name, artist: who, uri: t.uri });
+          var cv = t.albumOfTrack && t.albumOfTrack.coverArt;
+          out.tracks.push({ name: t.name, artist: who, uri: t.uri, art: pickArt(cv && cv.sources) });
         }
       }
       return out;
     }).catch(function () { return null; });
   }
 
+  // Token kadang belum tertangkap saat panel dibuka (hook fetch baru dipasang,
+  // atau belum ada request api-partner sejak halaman dimuat). Coba lagi beberapa
+  // kali, berhenti begitu dapat; tidak ada timer permanen.
   function loadApiOnce(box) {
-    if (apiTried) return;
-    apiTried = true;
-    fetchTop("SHORT_TERM").then(function (res) {
-      apiTop = res;
-      if (document.getElementById(PANEL_ID)) renderPanel(box);
-    });
+    if (apiLoading || (apiTried && apiTop)) return;
+    if (apiTried && !token) return;
+    apiLoading = true;
+    var tries = 0;
+    (function attempt() {
+      tries++;
+      fetchTop("SHORT_TERM").then(function (res) {
+        if (res && (res.tracks.length || res.artists.length)) {
+          apiTop = res;
+          apiLoading = false;
+          apiTried = true;
+          buildArtMap();
+          backfillArt();
+          var live = document.getElementById(PANEL_ID);
+          if (live) renderPanel(live.querySelector(".hw-box") || box);
+          fillMissingVisibleArt(box);
+          return;
+        }
+        if (tries < 6) { window.setTimeout(attempt, 2500); return; }
+        apiTop = res;
+        apiLoading = false;
+        apiTried = !!token;
+        buildArtMap();
+        backfillArt();
+        var last = document.getElementById(PANEL_ID);
+        if (last) renderPanel(last.querySelector(".hw-box") || box);
+        if (token) fillMissingVisibleArt(box);
+      });
+    })();
   }
 
   // Jalan lain kalau chip tidak bisa dipasang. tick diekspos untuk pengujian.
@@ -677,7 +1100,17 @@
     close: closePanel,
     state: function () { return state; },
     top: fetchTop,
-    tick: tick
+    backfill: function () { buildArtMap(); return backfillArt(); },
+    readArt: readArt,
+    readMeta: readMeta,
+    addForTest: function (ms) { add(ms, true); return state.art || {}; },
+    artMap: function () { return { state: state.art || {}, api: artMap }; },
+    tick: tick,
+    // Dipakai harness pengujian untuk menyuntik token hasil tangkapan CDP.
+    useToken: function (t) { setToken(t); return !!token; },
+    _tok: function () { return token; },
+    tokenLen: function () { return token ? token.length : 0; },
+    loadTop: function () { apiTried = false; apiLoading = false; loadApiOnce(document.querySelector(".hw-box")); }
   };
 
   // ---------- boot ----------
