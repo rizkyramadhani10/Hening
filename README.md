@@ -47,13 +47,7 @@ pip install -e .
 pip install frida
 ```
 
-*(Opsional)* Untuk fitur **Makna Lagu**, salin `.env.example` menjadi `.env` lalu isi `GENIUS_ACCESS_TOKEN` dari [genius.com/api-clients](https://genius.com/api-clients):
-
-```powershell
-copy .env.example .env
-```
-
-Jalankan GUI dan klik **Pasang semua**:
+Jalankan GUI, lalu *(opsional)* tempel `GENIUS_ACCESS_TOKEN` dari [genius.com/api-clients](https://genius.com/api-clients) langsung di kolom **Token Genius** pada GUI (atau lewat `.env` jika memakai CLI), dan klik **Hilangkan iklan sekarang**:
 
 ```powershell
 hening gui
