@@ -298,7 +298,7 @@
       "#" + ZEN_CHIP_ID + ":hover,#" + ZEN_BTN_ID + ":hover{background:rgba(255,255,255,.16);border-color:var(--hw-accent);color:var(--hw-accent);transform:translateY(-1px)}",
       "#" + ZEN_CHIP_ID + " svg,#" + ZEN_BTN_ID + " svg{width:13px;height:13px;flex:0 0 auto}",
       "#" + ZEN_OVERLAY_ID + "{position:fixed;inset:0 0 88px 0;z-index:2147482200;display:flex;flex-direction:column;background-color:var(--hw-shell-bg,#070b09);background-image:radial-gradient(circle at 28% 50%,var(--hw-glow,rgba(30,215,96,.24)) 0%,transparent 52%),var(--hw-main-img,none);background-size:cover;background-position:center;color:#fff;font-family:'Spotify Mix UI',Segoe UI,sans-serif;overflow:hidden;animation:hwPopIn .24s ease}",
-      ".hz-top{display:flex;align-items:center;justify-content:space-between;padding:16px 156px 12px 24px;flex:0 0 auto}",
+      ".hz-top{display:flex;align-items:center;justify-content:space-between;padding:14px 156px 12px 66px;flex:0 0 auto}",
       ".hz-pill{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.09);color:#fff;font:600 13px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background .18s ease,border-color .18s ease}",
       ".hz-pill:hover{background:rgba(255,255,255,.16);border-color:var(--hw-accent)}",
       ".hz-pill svg{width:14px;height:14px;color:var(--hw-accent)}",
@@ -306,9 +306,9 @@
       ".hz-ico{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 11px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);color:rgba(255,255,255,.84);font:600 12px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background .18s ease,color .18s ease,border-color .18s ease}",
       ".hz-ico:hover,.hz-ico[aria-pressed='true']{background:rgba(255,255,255,.15);border-color:var(--hw-accent);color:var(--hw-accent)}",
       ".hz-ico svg{width:15px;height:15px}",
-      ".hz-stage{flex:1;min-height:0;display:grid;grid-template-columns:minmax(250px,330px) 1px minmax(300px,560px);align-items:center;justify-content:center;gap:46px;padding:12px 48px 28px}",
+      ".hz-stage{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,340px) 1px minmax(340px,470px);align-items:center;justify-content:center;gap:48px;padding:12px 48px 28px 84px}",
       "@media (max-width:860px){.hz-stage{grid-template-columns:1fr;gap:22px;padding:10px 24px}.hz-div{display:none}.hz-art{width:200px !important;height:200px !important}}",
-      ".hz-left{display:flex;flex-direction:column;align-items:flex-start;min-width:0}",
+      ".hz-left{display:flex;flex-direction:column;align-items:flex-start;justify-self:end;width:290px;max-width:100%;min-width:0}",
       ".hz-art{width:290px;height:290px;border-radius:16px;object-fit:cover;background:rgba(255,255,255,.06);box-shadow:0 24px 70px rgba(0,0,0,.68),0 0 70px var(--hw-glow);border:1px solid rgba(255,255,255,.12);transition:transform .35s ease}",
       ".hz-title{margin-top:20px;font-size:25px;font-weight:800;letter-spacing:-.02em;line-height:1.18;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".hz-artist{margin-top:4px;font-size:15px;color:rgba(255,255,255,.68);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
@@ -1515,11 +1515,42 @@
     return out;
   }
 
-  function fetchZenLyrics(meta, key) {
+  function hiResArt(url) {
+    try {
+      var ms = window.navigator.mediaSession;
+      var aw = ms && ms.metadata && ms.metadata.artwork;
+      if (aw && aw.length) {
+        var best = aw[aw.length - 1].src;
+        if (best) url = best;
+      }
+    } catch (e) {}
+    if (!url) return "";
+    return String(url)
+      .replace("ab67616d00004851", "ab67616d0000b273")
+      .replace("ab67616d00001e02", "ab67616d0000b273");
+  }
+
+  var zenSmoothBase = -1;
+  var zenSmoothAt = 0;
+
+  function smoothPos() {
+    var tm = readTimes();
+    if (!tm) return 0;
+    if (tm.pos !== zenSmoothBase) {
+      zenSmoothBase = tm.pos;
+      zenSmoothAt = Date.now();
+    }
+    if (isPlaying() === false) return tm.pos;
+    var extra = Math.min(0.95, Math.max(0, (Date.now() - zenSmoothAt) / 1000));
+    return tm.pos + extra;
+  }
+
+  function fetchZenLyrics(meta, key, dur) {
     if (zenLyricsCache[key]) return Promise.resolve(zenLyricsCache[key]);
     var qArtist = encodeURIComponent(meta.artist || "");
     var qTitle = encodeURIComponent(meta.title || "");
-    var url = "https://lrclib.net/api/get?artist_name=" + qArtist + "&track_name=" + qTitle;
+    var url = "https://lrclib.net/api/get?artist_name=" + qArtist + "&track_name=" + qTitle +
+      (dur > 0 ? "&duration=" + Math.round(dur) : "");
     return fetch(url).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (d && (d.syncedLyrics || d.plainLyrics)) return d;
       return fetch("https://lrclib.net/api/search?q=" + encodeURIComponent((meta.artist ? meta.artist + " " : "") + meta.title))
@@ -1559,11 +1590,10 @@
     if (!ov) return;
     var lines = ov.querySelectorAll(".hz-line[data-t]");
     if (!lines.length) return;
-    var tm = readTimes();
-    var pos = tm ? tm.pos : 0;
+    var pos = smoothPos();
     var active = -1;
     for (var i = 0; i < lines.length; i++) {
-      if (parseFloat(lines[i].getAttribute("data-t")) <= pos + 0.25) active = i;
+      if (parseFloat(lines[i].getAttribute("data-t")) <= pos + 0.45) active = i;
       else break;
     }
     if (active === zenLastIdx) return;
@@ -1622,7 +1652,8 @@
     var key = meta && meta.title ? ((meta.artist ? meta.artist + " \u00b7 " : "") + meta.title) : "";
     if (key && key !== zenLastKey) {
       zenLastKey = key;
-      var art = readArt() || (state.art && (state.art[key] || state.art[meta.title])) || "";
+      zenSmoothBase = -1;
+      var art = hiResArt(readArt() || (state.art && (state.art[key] || state.art[meta.title])) || "");
       var img = ov.querySelector(".hz-art");
       if (img && art) img.src = art;
       var tEl = ov.querySelector(".hz-title");
@@ -1631,7 +1662,8 @@
       if (aEl) aEl.textContent = meta.artist || "Spotify";
       var lyEl = ov.querySelector(".hz-lyrics");
       if (lyEl) lyEl.innerHTML = '<div class="hz-ly-empty">Memuat lirik...</div>';
-      fetchZenLyrics(meta, key).then(function (data) {
+      var tm0 = readTimes();
+      fetchZenLyrics(meta, key, tm0 ? tm0.dur : 0).then(function (data) {
         if (zenLastKey === key && document.getElementById(ZEN_OVERLAY_ID)) renderZenLyrics(ov, data);
       });
     }
@@ -1696,7 +1728,7 @@
     ov.querySelector("#hz-meaning-btn").addEventListener("click", toggleMeaningPanel);
     updateSleepBadge();
     syncZenOverlay();
-    zenTimer = window.setInterval(syncZenOverlay, 250);
+    zenTimer = window.setInterval(syncZenOverlay, 100);
     window.__heningZenEsc = function (e) {
       if (e.key === "Escape") closeZenMode();
     };
