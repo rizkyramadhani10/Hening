@@ -16,6 +16,8 @@
   var OLD_KEY = "hening.recap.v1";
   var THEME_KEY = "hening.theme.v1";
   var CHIP_ID = "hening-wrapped-chip";
+  var ZEN_CHIP_ID = "hening-zen-chip";
+  var ZEN_KEY = "hening_zen_home_v1";
   var PANEL_ID = "hening-wrapped-panel";
 
   var THEMES = {
@@ -286,6 +288,12 @@
       "@media (prefers-reduced-motion:reduce){.hw-orb,.hw-sp,#hw-pb-fx i{animation:none}}",
       "#" + CHIP_ID + "{position:relative;display:inline-flex;align-items:center;justify-content:center;width:112px;height:32px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.22);background-color:var(--hw-surface);background-image:var(--hw-pill-img);background-size:100% 100%;background-position:center;background-repeat:no-repeat;box-shadow:0 2px 12px var(--hw-glow);filter:var(--hw-pill-filter,brightness(1))}",
       "#" + CHIP_ID + ":hover{filter:var(--hw-pill-filter,brightness(1)) brightness(1.14);transform:translateY(-1px)}",
+      // Zen Clean Home: sembunyikan chip & rak non-musik tanpa menghapus node React
+      "[data-hening-zen='hide']{display:none !important}",
+      "#" + ZEN_CHIP_ID + "{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:rgba(255,255,255,.86);font:600 13px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background-color .2s ease,color .2s ease,border-color .2s ease,transform .15s ease}",
+      "#" + ZEN_CHIP_ID + ":hover{background:rgba(255,255,255,.15);transform:translateY(-1px)}",
+      "#" + ZEN_CHIP_ID + "[aria-pressed='true']{background:var(--hw-accent) !important;color:#0b0b0d !important;border-color:transparent !important;box-shadow:0 2px 10px var(--hw-glow)}",
+      "#" + ZEN_CHIP_ID + " svg{width:13px;height:13px;flex:0 0 auto}",
       // Tombol & panel Makna Lagu (Genius API)
       "#hening-meaning-btn{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;margin-right:4px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:rgba(255,255,255,.86);font:600 11px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}",
       "#hening-meaning-btn:hover,#hening-meaning-btn[aria-expanded='true']{background:rgba(255,255,255,.14);border-color:var(--hw-accent);color:var(--hw-accent)}",
@@ -572,6 +580,7 @@
     }
     syncLyricsViz(playing);
     syncChameleon();
+    syncZenHome();
     if (document.getElementById(MEANING_PANEL_ID)) {
       if (tkey && tkey !== lastMeaningKey) openMeaningPanel();
     }
@@ -1399,6 +1408,57 @@
     lyricsBtn.parentNode.insertBefore(b, lyricsBtn);
   }
 
+  // ---------- Zen Clean Home ----------
+  var zenHome = (function () {
+    try { return window.localStorage.getItem(ZEN_KEY) !== "0"; } catch (e) { return true; }
+  })();
+
+  function isZenTargetText(txt) {
+    if (!txt) return false;
+    var s = String(txt).toLowerCase();
+    return /\b(podcasts?|episodes?|audiobooks?|merch|concerts?|live events?)\b/.test(s) ||
+      s.indexOf("buku audio") !== -1 || s.indexOf("siniar") !== -1;
+  }
+
+  function syncZenHome() {
+    var zc = document.getElementById(ZEN_CHIP_ID);
+    if (zc) {
+      zc.setAttribute("aria-pressed", zenHome ? "true" : "false");
+      zc.title = zenHome ? "Zen Home aktif (klik untuk tampilkan semua)" : "Aktifkan Zen Home (sembunyikan Podcast & Audiobooks)";
+    }
+    var row = chipRow();
+    if (row) {
+      var btns = row.querySelectorAll("button");
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i];
+        if (b.id === CHIP_ID || b.id === ZEN_CHIP_ID) continue;
+        var lbl = ((b.textContent || "") + " " + (b.getAttribute("aria-label") || "")).trim().toLowerCase();
+        if (/\b(podcasts?|audiobooks?)\b/.test(lbl)) {
+          var target = (b.parentNode && b.parentNode !== row) ? b.parentNode : b;
+          if (zenHome) target.setAttribute("data-hening-zen", "hide");
+          else target.removeAttribute("data-hening-zen");
+        }
+      }
+    }
+    var home = document.querySelector('[data-testid="home-page"]');
+    if (home) {
+      var secs = home.querySelectorAll("section");
+      for (var j = 0; j < secs.length; j++) {
+        var sec = secs[j];
+        var h = sec.querySelector("h2, h1");
+        var txt = (sec.getAttribute("aria-label") || "") + " " + (h ? h.textContent : "");
+        if (zenHome && isZenTargetText(txt)) sec.setAttribute("data-hening-zen", "hide");
+        else sec.removeAttribute("data-hening-zen");
+      }
+    }
+  }
+
+  function toggleZenHome() {
+    zenHome = !zenHome;
+    try { window.localStorage.setItem(ZEN_KEY, zenHome ? "1" : "0"); } catch (e) {}
+    syncZenHome();
+  }
+
   // ---------- chip di bar filter Home ----------
   var chipObserver = null;
 
@@ -1417,49 +1477,72 @@
   }
 
   function ensureChip() {
-    if (document.getElementById(CHIP_ID)) return;
     var row = chipRow();
     if (!row) return;
+    if (!document.getElementById(CHIP_ID)) {
+      // Donor: chip asli yang sudah dirender React, supaya kelas dan gayanya identik.
+      var donor = null;
+      var btns = row.querySelectorAll("button");
+      for (var i = 0; i < btns.length; i++) {
+        if (btns[i].textContent.trim() === "All") continue;
+        if (btns[i].getAttribute("aria-label")) { donor = btns[i]; break; }
+      }
+      if (!donor) return;
 
-    // Donor: chip asli yang sudah dirender React, supaya kelas dan gayanya identik.
-    var donor = null;
-    var btns = row.querySelectorAll("button");
-    for (var i = 0; i < btns.length; i++) {
-      if (btns[i].textContent.trim() === "All") continue;
-      if (btns[i].getAttribute("aria-label")) { donor = btns[i]; break; }
+      var chip = donor.cloneNode(true);
+      chip.id = CHIP_ID;
+      chip.setAttribute("aria-label", "Wrapped, rekap dengar");
+      chip.removeAttribute("data-testid");
+      chip.removeAttribute("aria-pressed");
+      chip.removeAttribute("aria-checked");
+      chip.removeAttribute("aria-expanded");
+      chip.removeAttribute("disabled");
+      chip.removeAttribute("data-active");
+      var kids = chip.querySelectorAll("span");
+      for (var k = kids.length - 1; k >= 0; k--) kids[k].parentNode.removeChild(kids[k]);
+      chip.textContent = "";
+      chip.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        openPanel();
+      });
+
+      var holder = document.createElement("div");
+      holder.setAttribute("data-hening", "wrapped");
+      holder.style.display = "inline-flex";
+      holder.appendChild(chip);
+
+      var lastWrapper = null;
+      for (var j = 0; j < btns.length; j++) {
+        var w = btns[j].parentNode;
+        if (w && w.parentNode === row) lastWrapper = w;
+      }
+      if (lastWrapper) row.insertBefore(holder, lastWrapper.nextSibling);
+      else row.appendChild(holder);
     }
-    if (!donor) return;
 
-    var chip = donor.cloneNode(true);
-    chip.id = CHIP_ID;
-    chip.setAttribute("aria-label", "Wrapped, rekap dengar");
-    chip.removeAttribute("data-testid");
-    chip.removeAttribute("aria-pressed");
-    chip.removeAttribute("aria-checked");
-    chip.removeAttribute("aria-expanded");
-    chip.removeAttribute("disabled");
-    chip.removeAttribute("data-active");
-    var kids = chip.querySelectorAll("span");
-    for (var k = kids.length - 1; k >= 0; k--) kids[k].parentNode.removeChild(kids[k]);
-    chip.textContent = "";
-    chip.addEventListener("click", function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      openPanel();
-    });
-
-    var holder = document.createElement("div");
-    holder.setAttribute("data-hening", "wrapped");
-    holder.style.display = "inline-flex";
-    holder.appendChild(chip);
-
-    var lastWrapper = null;
-    for (var j = 0; j < btns.length; j++) {
-      var w = btns[j].parentNode;
-      if (w && w.parentNode === row) lastWrapper = w;
+    if (!document.getElementById(ZEN_CHIP_ID)) {
+      var zb = document.createElement("button");
+      zb.id = ZEN_CHIP_ID;
+      zb.type = "button";
+      zb.setAttribute("aria-label", "Zen Home");
+      zb.setAttribute("aria-pressed", zenHome ? "true" : "false");
+      zb.innerHTML = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M13.5 2.5C8.5 2.5 4.2 5.2 2.5 10c-.2.6-.3 1.2-.3 1.8l1.3 1.3c.6 0 1.2-.1 1.8-.3 4.8-1.7 7.5-6 7.5-10.3h.7zm-9 8.7c1.2-2.7 3.4-4.7 6.2-5.8-1.1 2.8-3.1 5-5.8 6.2l-.4-.4z"/></svg><span>Zen</span>';
+      zb.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleZenHome();
+      });
+      var zHolder = document.createElement("div");
+      zHolder.setAttribute("data-hening", "zen");
+      zHolder.style.display = "inline-flex";
+      zHolder.appendChild(zb);
+      var wrapEl = document.getElementById(CHIP_ID);
+      var wrapHolder = wrapEl && wrapEl.parentNode && wrapEl.parentNode.parentNode === row ? wrapEl.parentNode : null;
+      if (wrapHolder) row.insertBefore(zHolder, wrapHolder.nextSibling);
+      else row.appendChild(zHolder);
     }
-    if (lastWrapper) row.insertBefore(holder, lastWrapper.nextSibling);
-    else row.appendChild(holder);
+    syncZenHome();
   }
 
   function watchChips() {
@@ -1469,7 +1552,7 @@
     chipObserver = new MutationObserver(function () {
       var hasLy = isMainLyricsVisible();
       var hasViz = !!document.getElementById("hw-lyrics-viz");
-      if (document.getElementById(CHIP_ID) && document.getElementById("hening-ambient") && document.getElementById(MEANING_BTN_ID) && hasLy === hasViz) return;
+      if (document.getElementById(CHIP_ID) && document.getElementById(ZEN_CHIP_ID) && document.getElementById("hening-ambient") && document.getElementById(MEANING_BTN_ID) && hasLy === hasViz) return;
       if (pending) return;
       pending = window.setTimeout(function () { pending = null; ensureChip(); ensureAmbient(); ensureMeaningBtn(); ensureLyricsViz(); }, 350);
     });
