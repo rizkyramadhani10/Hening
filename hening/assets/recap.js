@@ -297,7 +297,8 @@
       "#" + ZEN_BTN_ID + "{height:26px;padding:0 9px;margin-right:4px;font-size:11px}",
       "#" + ZEN_CHIP_ID + ":hover,#" + ZEN_BTN_ID + ":hover{background:rgba(255,255,255,.16);border-color:var(--hw-accent);color:var(--hw-accent);transform:translateY(-1px)}",
       "#" + ZEN_CHIP_ID + " svg,#" + ZEN_BTN_ID + " svg{width:13px;height:13px;flex:0 0 auto}",
-      "#" + ZEN_OVERLAY_ID + "{position:fixed;inset:0 0 88px 0;z-index:2147482200;display:flex;flex-direction:column;background-color:var(--hw-shell-bg,#070b09);background-image:radial-gradient(circle at 28% 50%,var(--hw-glow,rgba(30,215,96,.24)) 0%,transparent 52%),var(--hw-main-img,none);background-size:cover;background-position:center;color:#fff;font-family:'Spotify Mix UI',Segoe UI,sans-serif;overflow:hidden;animation:hwPopIn .24s ease}",
+      "#" + ZEN_OVERLAY_ID + "{position:fixed;inset:0 0 88px 0;z-index:2147482200;display:flex;flex-direction:column;background-color:var(--hw-shell-bg,#070b09);background-image:radial-gradient(circle at 28% 50%,var(--hw-glow,rgba(30,215,96,.24)) 0%,transparent 52%),var(--hw-main-img,none);background-size:cover;background-position:center;color:#fff;font-family:'Spotify Mix UI',Segoe UI,sans-serif;overflow:hidden;opacity:0;transform:scale(.985) translateY(10px);transition:opacity .36s cubic-bezier(.22,1,.36,1),transform .36s cubic-bezier(.22,1,.36,1)}",
+      "#" + ZEN_OVERLAY_ID + ".open{opacity:1;transform:scale(1) translateY(0)}",
       "@keyframes hzDrift{0%,100%{transform:translate3d(0,22px,0) scale(1);opacity:.30}50%{transform:translate3d(24px,-38px,0) scale(1.14);opacity:.52}}",
       "@keyframes hzRipple{0%{transform:translate3d(-50%,-42%,0) scale(.55);opacity:.26}100%{transform:translate3d(-50%,-62%,0) scale(1.85);opacity:0}}",
       "@keyframes hzRise{0%{transform:translate3d(0,105vh,0) scale(.75);opacity:0}12%{opacity:.85}85%{opacity:.65}100%{transform:translate3d(0,-18vh,0) scale(1.1);opacity:0}}",
@@ -312,11 +313,12 @@
       "body.hw-paused .hz-fx *{animation-play-state:paused}",
       "@media (prefers-reduced-motion:reduce){.hz-fx *{animation:none}}",
       ".hz-top{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:14px 156px 12px 66px;flex:0 0 auto}",
-      ".hz-pill{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.09);color:#fff;font:600 13px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background .18s ease,border-color .18s ease}",
+      ".hz-pill{position:relative;z-index:10;-webkit-app-region:no-drag;display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.09);color:#fff;font:600 13px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background .18s ease,border-color .18s ease}",
       ".hz-pill:hover{background:rgba(255,255,255,.16);border-color:var(--hw-accent)}",
+      ".hz-pill *,.hz-ico *{pointer-events:none}",
       ".hz-pill svg{width:14px;height:14px;color:var(--hw-accent)}",
-      ".hz-actions{display:flex;align-items:center;gap:8px}",
-      ".hz-ico{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 11px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);color:rgba(255,255,255,.84);font:600 12px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background .18s ease,color .18s ease,border-color .18s ease}",
+      ".hz-actions{position:relative;z-index:10;-webkit-app-region:no-drag;display:flex;align-items:center;gap:8px}",
+      ".hz-ico{position:relative;z-index:10;-webkit-app-region:no-drag;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 11px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);color:rgba(255,255,255,.84);font:600 12px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background .18s ease,color .18s ease,border-color .18s ease}",
       ".hz-ico:hover,.hz-ico[aria-pressed='true']{background:rgba(255,255,255,.15);border-color:var(--hw-accent);color:var(--hw-accent)}",
       ".hz-ico svg{width:15px;height:15px}",
       ".hz-stage{position:relative;z-index:2;flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,340px) 1px minmax(340px,470px);align-items:center;justify-content:center;gap:48px;padding:12px 48px 28px 84px}",
@@ -1685,20 +1687,34 @@
     syncZenLyricLine();
   }
 
+  var zenClosingTimer = null;
+
   function closeZenMode() {
     var ov = document.getElementById(ZEN_OVERLAY_ID);
-    if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
-    if (document.body) document.body.classList.remove("hw-zen-open");
     if (zenTimer) { window.clearInterval(zenTimer); zenTimer = null; }
     zenLastKey = "";
     if (window.__heningZenEsc) {
       document.removeEventListener("keydown", window.__heningZenEsc, true);
       window.__heningZenEsc = null;
     }
+    if (!ov) return;
+    ov.classList.remove("open");
+    if (zenClosingTimer) window.clearTimeout(zenClosingTimer);
+    zenClosingTimer = window.setTimeout(function () {
+      zenClosingTimer = null;
+      var cur = document.getElementById(ZEN_OVERLAY_ID);
+      if (cur && !cur.classList.contains("open") && cur.parentNode) cur.parentNode.removeChild(cur);
+      if (document.body && !document.getElementById(ZEN_OVERLAY_ID)) document.body.classList.remove("hw-zen-open");
+    }, 360);
   }
 
   function openZenMode() {
-    if (document.getElementById(ZEN_OVERLAY_ID)) return;
+    if (zenClosingTimer) { window.clearTimeout(zenClosingTimer); zenClosingTimer = null; }
+    var existing = document.getElementById(ZEN_OVERLAY_ID);
+    if (existing) {
+      if (existing.classList.contains("open")) return;
+      if (existing.parentNode) existing.parentNode.removeChild(existing);
+    }
     if (document.body) document.body.classList.add("hw-zen-open");
     var ov = document.createElement("div");
     ov.id = ZEN_OVERLAY_ID;
@@ -1759,6 +1775,10 @@
         '<div class="hz-lyrics"><div class="hz-ly-empty">Memuat lirik...</div></div>' +
       '</div>';
     document.body.appendChild(ov);
+    window.requestAnimationFrame(function () {
+      var cur = document.getElementById(ZEN_OVERLAY_ID);
+      if (cur) cur.classList.add("open");
+    });
     ov.querySelector("#hz-exit-btn").addEventListener("click", closeZenMode);
     ov.querySelector("#hz-sleep-btn").addEventListener("click", cycleSleepTimer);
     ov.querySelector("#hz-theme-btn").addEventListener("click", function () {
