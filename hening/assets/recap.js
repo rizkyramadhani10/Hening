@@ -1210,8 +1210,9 @@
     });
   }
 
-  function resolvePosterTracks(agg) {
-    var list = topTracksList(agg, 5);
+  function resolvePosterTracks(agg, limit) {
+    limit = limit || 10;
+    var list = topTracksList(agg, limit);
     var items = [], seen = {}, i;
     for (i = 0; i < list.length; i++) {
       var raw = String(list[i][0]);
@@ -1220,15 +1221,15 @@
       var name = dot > 0 ? raw.slice(dot + 3) : raw;
       var url = (state.art && (state.art[raw] || state.art[name])) || lookupArt(artMap.tracks, name) || lookupArt(artMap.tracks, raw) || "";
       if (!url && sub) url = (state.art && state.art[sub]) || lookupArt(artMap.artists, sub) || "";
-      items.push({ title: name, artist: sub || "Spotify", art: hiResArt(url) });
+      items.push({ title: name, artist: sub || "Spotify", art: hiResArt(url), plays: list[i][1] || 0, minutes: list[i][2] || 0 });
       seen[name.toLowerCase()] = true;
     }
-    if (items.length < 5 && apiTop && apiTop.tracks) {
-      for (i = 0; i < apiTop.tracks.length && items.length < 5; i++) {
+    if (items.length < limit && apiTop && apiTop.tracks) {
+      for (i = 0; i < apiTop.tracks.length && items.length < limit; i++) {
         var t = apiTop.tracks[i];
         if (!t || !t.name || seen[t.name.toLowerCase()]) continue;
         seen[t.name.toLowerCase()] = true;
-        items.push({ title: t.name, artist: t.artist || "Spotify", art: hiResArt(t.art || "") });
+        items.push({ title: t.name, artist: t.artist || "Spotify", art: hiResArt(t.art || ""), plays: 0, minutes: 0 });
       }
     }
     return items;
@@ -1321,7 +1322,188 @@
     return ctx.createPattern(g, "repeat");
   }
 
-  function renderPosterToCanvas(cv, items, sizeKey) {
+  var POSTER_STYLES = {
+    "coverflow":     { label: "Coverflow" },
+    "receipt-white": { label: "Struk Putih" },
+    "receipt-navy":  { label: "Struk Gelap" }
+  };
+
+  function spotifyLogoPath() {
+    return new Path2D("M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z");
+  }
+
+  function readSpotifyUser() {
+    try {
+      var u = document.querySelector('[data-testid="user-widget-link"]');
+      var nm = u && (u.getAttribute("aria-label") || u.textContent || "").trim();
+      if (nm) return nm.toUpperCase().slice(0, 18);
+    } catch (e) {}
+    return "HENING";
+  }
+
+  function renderReceiptToCanvas(cv, allItems, sizeKey, darkMode) {
+    var sz = POSTER_SIZES[sizeKey] || POSTER_SIZES["9:16"];
+    var W = sz.w, H = sz.h;
+    cv.width = W; cv.height = H;
+    cv.style.aspectRatio = W + " / " + H;
+    var ctx = cv.getContext("2d");
+    var items = allItems.slice(0, 10);
+    var sc = Math.min(W / 1080, H / 1350);
+
+    loadPosterImg(items[0] && items[0].art).then(function (bgImg) {
+      // Latar belakang studio lembut
+      ctx.fillStyle = darkMode ? "#090b12" : "#eceef2";
+      ctx.fillRect(0, 0, W, H);
+      if (darkMode && bgImg) {
+        ctx.save();
+        ctx.filter = "blur(90px) saturate(1.25)";
+        ctx.globalAlpha = 0.55;
+        ctx.drawImage(bgImg, -100, -100, W + 200, H + 200);
+        ctx.restore();
+      }
+
+      // Kertas struk di tengah
+      var pw = 660 * sc, ph = Math.min(H - 90 * sc, 1210 * sc);
+      var px = (W - pw) / 2, py = (H - ph) / 2;
+      ctx.save();
+      ctx.shadowColor = darkMode ? "rgba(0,0,0,0.65)" : "rgba(0,0,0,0.22)";
+      ctx.shadowBlur = 46 * sc;
+      ctx.shadowOffsetY = 18 * sc;
+      ctx.fillStyle = darkMode ? "#1c2444" : "#f7f6f2";
+      ctx.fillRect(px, py, pw, ph);
+      ctx.restore();
+
+      // Tekstur kertas & lipatan halus
+      ctx.save();
+      ctx.beginPath(); ctx.rect(px, py, pw, ph); ctx.clip();
+      var crease = ctx.createLinearGradient(px, py, px + pw, py + ph);
+      crease.addColorStop(0, darkMode ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)");
+      crease.addColorStop(0.35, "rgba(255,255,255,0)");
+      crease.addColorStop(0.55, darkMode ? "rgba(0,0,0,0.12)" : "rgba(0,0,0,0.045)");
+      crease.addColorStop(1, "rgba(255,255,255,0.02)");
+      ctx.fillStyle = crease;
+      ctx.fillRect(px, py, pw, ph);
+      var pat = makeGrainPattern(ctx);
+      if (pat) { ctx.fillStyle = pat; ctx.fillRect(px, py, pw, ph); }
+
+      var ink = darkMode ? "rgba(242,245,255,0.92)" : "rgba(26,26,30,0.88)";
+      var muted = darkMode ? "rgba(210,220,245,0.72)" : "rgba(50,50,56,0.72)";
+      var padX = 48 * sc, lx = px + padX, rx = px + pw - padX, y = py + 76 * sc;
+
+      // Judul struk
+      ctx.fillStyle = ink;
+      ctx.textAlign = "center";
+      ctx.font = "800 " + Math.round(46 * sc) + "px 'Spotify Mix UI','Segoe UI',sans-serif";
+      ctx.fillText("RECEIPTIFY", W / 2, y);
+      y += 38 * sc;
+      ctx.font = "600 " + Math.round(20 * sc) + "px 'Consolas','Courier New',monospace";
+      ctx.fillStyle = muted;
+      ctx.fillText(currentRange === "year" ? ("YEAR " + new Date().getFullYear()) : "ALL TIME · TOP " + items.length, W / 2, y);
+
+      y += 44 * sc;
+      ctx.textAlign = "left";
+      ctx.fillStyle = ink;
+      ctx.font = "600 " + Math.round(18 * sc) + "px 'Consolas','Courier New',monospace";
+      ctx.fillText("ORDER #0001 FOR " + readSpotifyUser(), lx, y);
+      y += 24 * sc;
+      var nowStr = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).toUpperCase();
+      ctx.fillText(nowStr, lx, y);
+
+      function dashLine(yy) {
+        ctx.save();
+        ctx.strokeStyle = muted;
+        ctx.lineWidth = 1.6 * sc;
+        ctx.setLineDash([5 * sc, 4 * sc]);
+        ctx.beginPath(); ctx.moveTo(lx, yy); ctx.lineTo(rx, yy); ctx.stroke();
+        ctx.restore();
+      }
+
+      y += 18 * sc; dashLine(y);
+      y += 22 * sc;
+      ctx.fillText("QTY", lx, y);
+      ctx.fillText("ITEM", lx + 56 * sc, y);
+      ctx.textAlign = "right";
+      ctx.fillText("AMT", rx, y);
+      y += 10 * sc; dashLine(y);
+
+      var rowStep = Math.min(54 * sc, (ph - 470 * sc) / Math.max(1, items.length));
+      var totalPlays = 0, totalMin = 0;
+      y += 28 * sc;
+      ctx.font = "600 " + Math.round(17 * sc) + "px 'Consolas','Courier New',monospace";
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        totalPlays += it.plays || 0;
+        totalMin += it.minutes || 0;
+        var qty = (i + 1 < 10 ? "0" : "") + (i + 1);
+        var label = (it.title + " - " + it.artist).toUpperCase();
+        if (label.length > 30) label = label.slice(0, 29) + "\u2026";
+        var amt = it.plays > 0 ? (it.plays + "x") : (it.minutes > 0 ? (Math.max(1, Math.round(it.minutes)) + "m") : "TOP");
+        ctx.textAlign = "left";
+        ctx.fillStyle = ink;
+        ctx.fillText(qty, lx, y);
+        ctx.fillText(label, lx + 56 * sc, y, pw - padX * 2 - 120 * sc);
+        ctx.textAlign = "right";
+        ctx.fillText(amt, rx, y);
+        y += rowStep;
+      }
+
+      y -= rowStep * 0.35;
+      dashLine(y);
+      y += 24 * sc;
+      ctx.textAlign = "left"; ctx.fillText("ITEM COUNT:", lx, y);
+      ctx.textAlign = "right"; ctx.fillText(String(items.length), rx, y);
+      y += 24 * sc;
+      ctx.textAlign = "left"; ctx.fillText("TOTAL:", lx, y);
+      ctx.textAlign = "right"; ctx.fillText(totalPlays > 0 ? (totalPlays + " PLAYS") : (Math.round(totalMin) + " MIN"), rx, y);
+      y += 12 * sc; dashLine(y);
+
+      y += 26 * sc;
+      ctx.textAlign = "left";
+      ctx.fillText("CARD #: **** **** **** " + new Date().getFullYear(), lx, y);
+      y += 22 * sc;
+      ctx.fillText("AUTH CODE: HENING", lx, y);
+      y += 22 * sc;
+      ctx.fillText("CARDHOLDER: " + readSpotifyUser(), lx, y);
+
+      y += 38 * sc;
+      ctx.textAlign = "center";
+      ctx.font = "700 " + Math.round(19 * sc) + "px 'Consolas','Courier New',monospace";
+      ctx.fillText("THANK YOU FOR VISITING!", W / 2, y);
+
+      // Barcode deterministik
+      y += 18 * sc;
+      var bw = 360 * sc, bh = 58 * sc, bx = (W - bw) / 2;
+      ctx.fillStyle = ink;
+      for (var bi = 0; bi < 64; bi++) {
+        var barW = ((bi * 7 + 3) % 4 + 1) * 1.4 * sc;
+        var gapW = ((bi * 5 + 2) % 3 + 1) * 1.5 * sc;
+        if (bx + barW > (W + bw) / 2) break;
+        if (bi % 2 === 0 || bi % 5 === 0) ctx.fillRect(bx, y, barW, bh);
+        bx += barW + gapW;
+      }
+      y += bh + 22 * sc;
+      ctx.font = "600 " + Math.round(16 * sc) + "px 'Consolas','Courier New',monospace";
+      ctx.fillStyle = muted;
+      ctx.fillText("hening · wrapped lokal", W / 2, y);
+
+      // Logo Spotify asli di bawah struk
+      y += 36 * sc;
+      var lSize = 30 * sc;
+      ctx.fillStyle = ink;
+      ctx.save();
+      ctx.translate(W / 2 - 66 * sc, y - lSize / 2);
+      ctx.scale(lSize / 24, lSize / 24);
+      ctx.fill(spotifyLogoPath());
+      ctx.restore();
+      ctx.textAlign = "left";
+      ctx.font = "700 " + Math.round(24 * sc) + "px 'Spotify Mix UI','Segoe UI',sans-serif";
+      ctx.fillText("Spotify", W / 2 - 28 * sc, y + 8 * sc);
+      ctx.restore();
+    });
+  }
+
+  function renderPosterToCanvas(cv, allItems, sizeKey) {
+    var items = allItems.slice(0, 5);
     var sz = POSTER_SIZES[sizeKey] || POSTER_SIZES["9:16"];
     var W = sz.w, H = sz.h;
     cv.width = W; cv.height = H;
@@ -1372,8 +1554,7 @@
       ctx.save();
       ctx.translate(cx - 90 * sc, logoY - lSize / 2);
       ctx.scale(lSize / 24, lSize / 24);
-      var spPath = new Path2D("M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z");
-      ctx.fill(spPath);
+      ctx.fill(spotifyLogoPath());
       ctx.restore();
       ctx.font = "700 " + Math.round(31 * sc) + "px 'Spotify Mix UI','Segoe UI',sans-serif";
       ctx.textAlign = "left";
@@ -1463,20 +1644,32 @@
     });
   }
 
+  function drawPoster(cv, items, styleKey, sizeKey) {
+    if (styleKey === "receipt-white") renderReceiptToCanvas(cv, items, sizeKey, false);
+    else if (styleKey === "receipt-navy") renderReceiptToCanvas(cv, items, sizeKey, true);
+    else renderPosterToCanvas(cv, items, sizeKey);
+  }
+
   function openPosterModal(agg) {
     var ex = document.getElementById("hening-poster-modal");
     if (ex && ex.parentNode) ex.parentNode.removeChild(ex);
-    var items = resolvePosterTracks(agg);
+    var items = resolvePosterTracks(agg, 10);
     if (!items.length) return;
+    var curStyle = "coverflow";
     var curSize = "9:16";
+    var stHtml = "";
+    for (var stk in POSTER_STYLES) {
+      stHtml += '<button class="hp-sz hp-st" type="button" data-st="' + stk + '" aria-pressed="' + (stk === curStyle) + '">' + esc(POSTER_STYLES[stk].label) + '</button>';
+    }
     var szHtml = "";
     for (var sk in POSTER_SIZES) {
-      szHtml += '<button class="hp-sz" type="button" data-sz="' + sk + '" aria-pressed="' + (sk === curSize) + '">' + esc(POSTER_SIZES[sk].label) + '</button>';
+      szHtml += '<button class="hp-sz hp-sr" type="button" data-sz="' + sk + '" aria-pressed="' + (sk === curSize) + '">' + esc(POSTER_SIZES[sk].label) + '</button>';
     }
     var wrap = document.createElement("div");
     wrap.id = "hening-poster-modal";
     wrap.innerHTML =
       '<div class="hp-box">' +
+        '<div class="hp-sizes" role="group" aria-label="Pilih gaya poster">' + stHtml + '</div>' +
         '<div class="hp-sizes" role="group" aria-label="Pilih ukuran poster">' + szHtml + '</div>' +
         '<canvas class="hp-cv"></canvas>' +
         '<div class="hp-acts">' +
@@ -1486,15 +1679,25 @@
       '</div>';
     document.body.appendChild(wrap);
     var cv = wrap.querySelector(".hp-cv");
-    renderPosterToCanvas(cv, items, curSize);
-    var szBtns = wrap.querySelectorAll(".hp-sz");
+    drawPoster(cv, items, curStyle, curSize);
+    var stBtns = wrap.querySelectorAll(".hp-st");
+    for (var si = 0; si < stBtns.length; si++) {
+      stBtns[si].addEventListener("click", function (ev) {
+        curStyle = ev.currentTarget.getAttribute("data-st") || "coverflow";
+        for (var k = 0; k < stBtns.length; k++) {
+          stBtns[k].setAttribute("aria-pressed", stBtns[k].getAttribute("data-st") === curStyle ? "true" : "false");
+        }
+        drawPoster(cv, items, curStyle, curSize);
+      });
+    }
+    var szBtns = wrap.querySelectorAll(".hp-sr");
     for (var bi = 0; bi < szBtns.length; bi++) {
       szBtns[bi].addEventListener("click", function (ev) {
         curSize = ev.currentTarget.getAttribute("data-sz") || "9:16";
         for (var k = 0; k < szBtns.length; k++) {
           szBtns[k].setAttribute("aria-pressed", szBtns[k].getAttribute("data-sz") === curSize ? "true" : "false");
         }
-        renderPosterToCanvas(cv, items, curSize);
+        drawPoster(cv, items, curStyle, curSize);
       });
     }
     wrap.querySelector(".hp-close").addEventListener("click", function () {
@@ -1506,7 +1709,7 @@
     wrap.querySelector(".hp-dl").addEventListener("click", function () {
       try {
         var a = document.createElement("a");
-        a.download = "hening-top5-" + curSize.replace(":", "x") + ".png";
+        a.download = "hening-" + curStyle + "-" + curSize.replace(":", "x") + ".png";
         a.href = cv.toDataURL("image/png");
         a.click();
       } catch (e) {}
