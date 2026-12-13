@@ -21,6 +21,7 @@ except Exception:  # pragma: no cover
     _own = None
 
 VERSIONS_URL = "https://loadspot.vercel.app/versions.json"
+RECOMMENDED_VERSION = "1.3.12.2781"
 CACHE_MAX_AGE = 6 * 3600  # detik
 TIMEOUT = 20
 
@@ -107,6 +108,62 @@ def fetch_versions(force: bool = False) -> dict:
         except Exception:
             pass
     return {"ok": False, "versions": [], "error": last_err, "source": "none"}
+
+
+def compatible_installer(arch: str | None = None) -> dict:
+    """Cari URL installer Spotify Windows yang kompatibel dengan Hening."""
+    import platform
+
+    if not arch:
+        m = platform.machine().lower()
+        arch = "arm64" if ("arm64" in m or "aarch64" in m) else "x64"
+
+    d = fetch_versions(force=False)
+    detail = d.get("detail") or {}
+    if RECOMMENDED_VERSION not in detail:
+        d = fetch_versions(force=True)
+        detail = d.get("detail") or {}
+
+    picks = [RECOMMENDED_VERSION] + [v for v in (d.get("versions") or []) if v != RECOMMENDED_VERSION]
+    for ver in picks:
+        info = detail.get(ver) or {}
+        win = (info.get("win") or {}).get(arch) or {}
+        url = win.get("url")
+        if url:
+            return {
+                "ok": True,
+                "version": ver,
+                "recommended": ver == RECOMMENDED_VERSION,
+                "arch": arch,
+                "url": url,
+                "size": int(win.get("size") or 0),
+                "date": win.get("date") or "",
+            }
+    return {"ok": False, "error": d.get("error") or "URL installer tidak ditemukan."}
+
+
+def download_installer(url: str, dest, on_progress=None):
+    """Unduh installer ke ``dest`` secara streaming (stdlib urllib)."""
+    from pathlib import Path
+
+    dest_p = Path(dest)
+    dest_p.parent.mkdir(parents=True, exist_ok=True)
+    part = dest_p.with_suffix(dest_p.suffix + ".part")
+    req = urllib.request.Request(url, headers={"User-Agent": "hening/1.0"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        total = int(r.headers.get("Content-Length") or 0)
+        got = 0
+        with open(part, "wb") as fh:
+            while True:
+                chunk = r.read(65536)
+                if not chunk:
+                    break
+                fh.write(chunk)
+                got += len(chunk)
+                if on_progress:
+                    on_progress(got, total)
+    part.replace(dest_p)
+    return dest_p
 
 
 def _layout_of(spa_path) -> str:

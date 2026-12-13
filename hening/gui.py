@@ -195,6 +195,11 @@ class App(tk.Tk):
         self.btn_folder = self._btn(sub2, "Buka folder Spotify", self.on_folder)
         self.btn_folder.pack(side="left", fill="x", expand=True, padx=(8, 0), ipady=5)
 
+        self.btn_download = self._btn(
+            acts, f"Unduh Spotify kompatibel ({versions.RECOMMENDED_VERSION})", self.on_download_compatible
+        )
+        self.btn_download.pack(fill="x", pady=(8, 0), ipady=5)
+
         # Log: keadaan kosong, memuat, dan galat ditangani di sini.
         tk.Label(self, text="Catatan", font=FONT, bg=BG, fg=MUTED).pack(anchor="w", padx=pad, pady=(14, 4))
         box = tk.Frame(self, bg=CARD, highlightbackground=LINE, highlightthickness=1)
@@ -286,7 +291,7 @@ class App(tk.Tk):
     def _set_busy_raw(self, busy: bool, note: str = "") -> None:
         self._busy = busy
         state = "disabled" if busy else "normal"
-        for b in (self.btn_patch, self.btn_update, self.btn_restore, self.btn_check, self.btn_folder):
+        for b in (self.btn_patch, self.btn_update, self.btn_restore, self.btn_check, self.btn_folder, self.btn_download):
             b.configure(state=state)
         if note:
             self.lbl_state.configure(text=note, fg=MUTED)
@@ -457,6 +462,57 @@ class App(tk.Tk):
                 self.say(f"Server tidak menjawab: {r['remote_error']}. Data cache dipakai kalau ada.")
 
         self.run_bg(job, "Memeriksa versi...")
+
+    def on_download_compatible(self) -> None:
+        if self.busy:
+            return
+        if not messagebox.askyesno(
+            "Unduh Spotify kompatibel?",
+            f"Hening akan mengunduh installer Spotify {versions.RECOMMENDED_VERSION} (~156 MB) ke folder Downloads.\n\n"
+            "Setelah selesai, installer akan dibuka otomatis (Spotify akan ditutup sebentar jika masih berjalan). Lanjutkan?",
+        ):
+            return
+        self.clear_log()
+        self.say(f"Mengambil tautan installer Spotify {versions.RECOMMENDED_VERSION}...")
+
+        def job():
+            import os
+            from pathlib import Path
+
+            info = versions.compatible_installer()
+            if not info.get("ok"):
+                self.say("Gagal mendapatkan tautan installer: " + str(info.get("error")))
+                return
+            ver = info["version"]
+            arch = info["arch"]
+            url = info["url"]
+            fname = url.rsplit("/", 1)[-1] or f"spotify_installer-{ver}-{arch}.exe"
+            dl_dir = Path.home() / "Downloads"
+            if not dl_dir.is_dir():
+                dl_dir = Path(os.environ.get("TEMP") or Path.home())
+            dest = dl_dir / fname
+            self.say(f"Mengunduh Spotify {ver} ({arch}) ke {dest}...")
+            last_pct = [-1]
+
+            def on_prog(got: int, total: int) -> None:
+                if total > 0:
+                    pct = int(got * 100 / total)
+                    if pct >= last_pct[0] + 20 or pct == 100:
+                        last_pct[0] = pct
+                        self.say(f"Unduhan: {pct}% ({got // (1024 * 1024)} / {total // (1024 * 1024)} MB)")
+
+            versions.download_installer(url, dest, on_progress=on_prog)
+            self.say(f"Selesai diunduh: {dest}")
+            killed = spa.kill_spotify()
+            if killed:
+                self.say(f"Spotify ditutup ({killed} proses) sebelum menjalankan installer.")
+            try:
+                os.startfile(str(dest))  # type: ignore[attr-defined]
+                self.say("Installer dibuka. Setelah instalasi selesai, klik 'Hilangkan iklan sekarang' di Hening.")
+            except Exception as exc:
+                self.say(f"Silakan jalankan installer secara manual: {dest} ({exc})")
+
+        self.run_bg(job, "Mengunduh Spotify kompatibel...")
 
     def on_toggle_update(self) -> None:
         st = update.status()
