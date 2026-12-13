@@ -333,7 +333,7 @@
   function emptyState() {
     return {
       version: 2, since: new Date().toISOString(),
-      days: {}, hours: {}, artists: {}, tracks: {},
+      days: {}, hours: {}, artists: {}, tracks: {}, plays: {},
       // Peta nama -> URL gambar, dikumpulkan dari lagu yang benar-benar diputar.
       // Tidak ada request tambahan: URL-nya sudah ada di now playing bar.
       art: {}
@@ -352,6 +352,7 @@
       if (d.hours && typeof d.hours === "object") s.hours = d.hours;
       if (d.artists && typeof d.artists === "object") s.artists = d.artists;
       if (d.tracks && typeof d.tracks === "object") s.tracks = d.tracks;
+      if (d.plays && typeof d.plays === "object") s.plays = d.plays;
       if (d.art && typeof d.art === "object") s.art = d.art;
     } catch (e) {}
     return s;
@@ -497,6 +498,9 @@
 
   var lastMetaKey = "";
   var stableTicks = 0;
+  var sessionTrackKey = "";
+  var sessionTrackMs = 0;
+  var sessionCounted = false;
 
   function addForMeta(ms, meta, allowArt) {
     var minutes = ms / 60000;
@@ -511,11 +515,22 @@
     if (meta && meta.title) {
       if (!state.artists[dk]) state.artists[dk] = {};
       if (!state.tracks[dk]) state.tracks[dk] = {};
+      if (!state.plays[dk]) state.plays[dk] = {};
       if (meta.artist) bump(state.artists[dk], meta.artist, minutes);
       var tkey = meta.artist ? meta.artist + " \u00b7 " + meta.title : meta.title;
       if (tkey === lastMetaKey) stableTicks++;
       else { lastMetaKey = tkey; stableTicks = 1; }
       bump(state.tracks[dk], tkey, minutes);
+      if (tkey !== sessionTrackKey) {
+        sessionTrackKey = tkey;
+        sessionTrackMs = 0;
+        sessionCounted = false;
+      }
+      sessionTrackMs += ms;
+      if (sessionTrackMs >= 15000 && !sessionCounted) {
+        sessionCounted = true;
+        bump(state.plays[dk], tkey, 1);
+      }
       // Simpan cover sekali per nama. Tunggu 2 tick beruntun pada lagu yang sama
       // supaya DOM cover art sudah berganti setelah perpindahan lagu.
       if (!state.art[tkey] && (allowArt || stableTicks >= 2)) {
@@ -564,6 +579,10 @@
     if (last.pos >= 0 && last.at > 0) {
       var gap = Math.max(0, now - last.at);
       var sameTrack = !tkey || !last.key || tkey === last.key;
+      if (sameTrack && last.pos > 15 && t.pos < 5) {
+        sessionTrackMs = 0;
+        sessionCounted = false;
+      }
       if (sameTrack && t.pos > last.pos) {
         var dt = (t.pos - last.pos) * 1000;
         if (dt <= 8000 && gap <= 8000) {
@@ -603,7 +622,7 @@
   }
 
   function aggregate(range) {
-    var out = { minutes: 0, days: 0, artists: {}, tracks: {}, hours: {}, since: null };
+    var out = { minutes: 0, days: 0, artists: {}, tracks: {}, plays: {}, hours: {}, since: null };
     for (var dk in state.days) {
       if (!Object.prototype.hasOwnProperty.call(state.days, dk)) continue;
       if (!inRange(dk, range)) continue;
@@ -620,8 +639,24 @@
 
       var tr = state.tracks[dk] || {};
       for (var tk in tr) if (Object.prototype.hasOwnProperty.call(tr, tk)) bump(out.tracks, tk, tr[tk]);
+
+      var pl = (state.plays && state.plays[dk]) || {};
+      for (var pk in pl) if (Object.prototype.hasOwnProperty.call(pl, pk)) bump(out.plays, pk, pl[pk]);
     }
     return out;
+  }
+
+  function topTracksList(agg, n) {
+    var seen = {}, arr = [], k;
+    for (k in agg.plays) if (Object.prototype.hasOwnProperty.call(agg.plays, k)) seen[k] = true;
+    for (k in agg.tracks) if (Object.prototype.hasOwnProperty.call(agg.tracks, k)) seen[k] = true;
+    for (k in seen) {
+      arr.push([k, agg.plays[k] || 0, agg.tracks[k] || 0]);
+    }
+    arr.sort(function (a, b) {
+      return (b[1] - a[1]) || (b[2] - a[2]) || (a[0] < b[0] ? -1 : 1);
+    });
+    return arr.slice(0, n);
   }
 
   function topList(obj, n) {
@@ -933,11 +968,14 @@
         url = (state.art && state.art[sub]) || lookupArt(artMap.artists, sub) || "";
       }
       if (!url && which === "artists") url = artistTrackFallback(name);
+      var valTxt = which === "tracks"
+        ? (list[i][1] > 0 ? (list[i][1] + " kali") : fmtMin(list[i][2]))
+        : fmtMin(list[i][1]);
       html += '<li><span class="hw-rank">' + (i + 1) + '</span>' +
         artHtml(url, initials(name), square) +
         '<span class="hw-name" title="' + esc(raw) + '">' + esc(name) +
           (sub ? '<span class="hw-sub2"> ' + esc(sub) + '</span>' : "") + '</span>' +
-        '<span class="hw-val">' + esc(fmtMin(list[i][1])) + '</span></li>';
+        '<span class="hw-val">' + esc(valTxt) + '</span></li>';
     }
     return '<ul class="hw-list">' + html + '</ul>';
   }
@@ -1006,7 +1044,7 @@
       '<div class="hw-top">' +
         '<div class="hw-id">' +
           '<div class="hw-brand">Spotify</div>' +
-          '<h2><span class="hw-word">Wrapped</span><span class="hw-year">' + new Date().getFullYear() + '</span></h2>' +
+          '<h2><span class="hw-word">Wrapped</span><span class="hw-year">Personal</span></h2>' +
           '<div class="hw-sub">Dihitung di perangkat ini ' + esc(sinceTxt) + '.<br>Angka milikmu, disimpan lokal.</div>' +
           '<div class="hw-controls">' +
             '<div class="hw-tabs" role="group" aria-label="Rentang waktu">' +
@@ -1027,7 +1065,7 @@
         '<div class="hw-card"><div class="hw-card-h">' + ICON.spark + '<h3>Artis teratas</h3></div>' +
           buildRows(topList(agg.artists, 4), "Belum ada data artis di rentang ini.", false, "artists") + '</div>' +
         '<div class="hw-card"><div class="hw-card-h">' + ICON.note + '<h3>Lagu teratas</h3></div>' +
-          buildRows(topList(agg.tracks, 4), "Belum ada data lagu di rentang ini.", true, "tracks") + '</div>' +
+          buildRows(topTracksList(agg, 4), "Belum ada data lagu di rentang ini.", true, "tracks") + '</div>' +
         '<div class="hw-card"><div class="hw-card-h">' + ICON.flame + '<h3>Runtutan</h3></div>' +
           '<div class="hw-stat">' + ICON.cal + '<span>Hari beruntun dengar</span><b>' + streak() + ' hari</b></div>' +
           '<div class="hw-stat">' + ICON.flame + '<span>Hari aktif</span><b>' + agg.days + ' hari</b></div>' +
