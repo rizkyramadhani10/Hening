@@ -1282,10 +1282,6 @@
       var dy = cy - sh / 2;
       ctx.drawImage(card, i * sw, 0, sw, card.height, dx, dy, dw + 0.6, sh);
     }
-    if (tiltSide !== 0) {
-      ctx.fillStyle = "rgba(0,0,0,0.20)";
-      ctx.fillRect(cx - targetW / 2, cy - targetH / 2, targetW, targetH);
-    }
   }
 
   var POSTER_SIZES = {
@@ -1368,21 +1364,17 @@
       if (pat) { ctx.fillStyle = pat; ctx.fillRect(0, 0, W, H); }
       ctx.restore();
 
-      // Logo Spotify halus di atas stack
+      // Logo Spotify resmi (SVG Path2D 24x24) di atas stack
       var logoY = cy - 348 * sc;
       ctx.save();
-      ctx.fillStyle = "rgba(255,255,255,0.72)";
-      ctx.beginPath();
-      ctx.arc(cx - 70 * sc, logoY, 20 * sc, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(12,14,20,0.9)";
-      ctx.lineWidth = 3 * sc;
-      ctx.lineCap = "round";
-      for (var wv = 0; wv < 3; wv++) {
-        ctx.beginPath();
-        ctx.arc(cx - 70 * sc, logoY + (9 + wv * 1.4) * sc, (12.5 - wv * 3.1) * sc, Math.PI * 1.18, Math.PI * 1.82);
-        ctx.stroke();
-      }
+      ctx.fillStyle = "rgba(255,255,255,0.78)";
+      var lSize = 40 * sc;
+      ctx.save();
+      ctx.translate(cx - 90 * sc, logoY - lSize / 2);
+      ctx.scale(lSize / 24, lSize / 24);
+      var spPath = new Path2D("M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z");
+      ctx.fill(spPath);
+      ctx.restore();
       ctx.font = "700 " + Math.round(31 * sc) + "px 'Spotify Mix UI','Segoe UI',sans-serif";
       ctx.textAlign = "left";
       ctx.fillText("Spotify", cx - 40 * sc, logoY + 11 * sc);
