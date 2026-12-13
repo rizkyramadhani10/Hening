@@ -249,6 +249,9 @@
       "[data-testid='now-playing-bar']{background-color:var(--hw-shell-bg) !important;background-image:var(--hw-bottom-img) !important;background-size:cover !important;background-position:center !important;background-repeat:no-repeat !important;border-radius:10px !important;border-top:1px solid rgba(255,255,255,.10) !important}",
       // Biarkan main_bg menembus mulus tanpa garis potong dari header Home Spotify
       ".kMaYBahSBLOnErF7DLR2,.C7cZi_r4kXJXHQfCIkc0,.abaOKiBFYzK4MTa3XHD9{background-color:transparent !important;--background-base-high-contrast:transparent !important;background-image:none !important}",
+      // Header sticky Home saat di-scroll ikut warna tema aktif, bukan warna kartu shortcut Spotify
+      ".xCEkyVpabf3oVGmFQVej,.dtglbjFWIMhmwHwayh7P{background-color:var(--hw-shell-bg) !important;background-image:var(--hw-bottom-img,none) !important;background-size:cover !important;background-position:center !important}",
+      ".xCEkyVpabf3oVGmFQVej.dtglbjFWIMhmwHwayh7P:after{background-color:rgba(0,0,0,.25) !important}",
       // Kartu shortcut di Home sedikit tembus pandang tanpa backdrop-filter berat agar scroll tetap 60fps
       "[data-testid='home-page'] [data-testid='shortcut-card'],.Z35BWOA10YGn5uc9YgAp{background-color:rgba(255,255,255,.075) !important;border:1px solid rgba(255,255,255,.09) !important;transition:background-color .2s ease,border-color .2s ease}",
       "[data-testid='home-page'] [data-testid='shortcut-card']:hover,.Z35BWOA10YGn5uc9YgAp:hover{background-color:rgba(255,255,255,.13) !important;border-color:rgba(255,255,255,.20) !important}",
