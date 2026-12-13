@@ -298,7 +298,20 @@
       "#" + ZEN_CHIP_ID + ":hover,#" + ZEN_BTN_ID + ":hover{background:rgba(255,255,255,.16);border-color:var(--hw-accent);color:var(--hw-accent);transform:translateY(-1px)}",
       "#" + ZEN_CHIP_ID + " svg,#" + ZEN_BTN_ID + " svg{width:13px;height:13px;flex:0 0 auto}",
       "#" + ZEN_OVERLAY_ID + "{position:fixed;inset:0 0 88px 0;z-index:2147482200;display:flex;flex-direction:column;background-color:var(--hw-shell-bg,#070b09);background-image:radial-gradient(circle at 28% 50%,var(--hw-glow,rgba(30,215,96,.24)) 0%,transparent 52%),var(--hw-main-img,none);background-size:cover;background-position:center;color:#fff;font-family:'Spotify Mix UI',Segoe UI,sans-serif;overflow:hidden;animation:hwPopIn .24s ease}",
-      ".hz-top{display:flex;align-items:center;justify-content:space-between;padding:14px 156px 12px 66px;flex:0 0 auto}",
+      "@keyframes hzDrift{0%,100%{transform:translate3d(0,0,0) scale(1);opacity:.32}50%{transform:translate3d(34px,-22px,0) scale(1.14);opacity:.54}}",
+      "@keyframes hzRipple{0%{transform:translate3d(-50%,-50%,0) scale(.65);opacity:.26}100%{transform:translate3d(-50%,-50%,0) scale(1.85);opacity:0}}",
+      "@keyframes hzFloat{0%{transform:translate3d(0,18px,0) scale(.7);opacity:0}25%{opacity:.78}75%{opacity:.65}100%{transform:translate3d(14px,-36px,0) scale(1.08);opacity:0}}",
+      ".hz-fx{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}",
+      ".hz-orb{position:absolute;border-radius:50%;background:radial-gradient(circle,var(--hw-glow,rgba(30,215,96,.3)) 0%,transparent 68%);animation:hzDrift 15s ease-in-out infinite;will-change:transform,opacity}",
+      ".hz-orb.o1{width:560px;height:560px;left:-6%;top:-10%}",
+      ".hz-orb.o2{width:480px;height:480px;right:-4%;bottom:-12%;animation-duration:19s;animation-delay:-7s}",
+      ".hz-orb.o3{width:380px;height:380px;left:42%;top:18%;opacity:.22;animation-duration:23s;animation-delay:-11s}",
+      ".hz-ring{position:absolute;left:32%;top:50%;width:340px;height:340px;border-radius:50%;border:1px solid var(--hw-accent,#1ed760);animation:hzRipple 8s cubic-bezier(.2,.6,.3,1) infinite;will-change:transform,opacity}",
+      ".hz-ring.r2{animation-delay:-4s}",
+      ".hz-pt{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--hw-accent,#fff);box-shadow:0 0 8px var(--hw-accent,#fff);animation:hzFloat 7s ease-in-out infinite;will-change:transform,opacity}",
+      "body.hw-paused .hz-fx *{animation-play-state:paused}",
+      "@media (prefers-reduced-motion:reduce){.hz-fx *{animation:none}}",
+      ".hz-top{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:14px 156px 12px 66px;flex:0 0 auto}",
       ".hz-pill{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.09);color:#fff;font:600 13px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background .18s ease,border-color .18s ease}",
       ".hz-pill:hover{background:rgba(255,255,255,.16);border-color:var(--hw-accent)}",
       ".hz-pill svg{width:14px;height:14px;color:var(--hw-accent)}",
@@ -306,7 +319,7 @@
       ".hz-ico{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 11px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);color:rgba(255,255,255,.84);font:600 12px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background .18s ease,color .18s ease,border-color .18s ease}",
       ".hz-ico:hover,.hz-ico[aria-pressed='true']{background:rgba(255,255,255,.15);border-color:var(--hw-accent);color:var(--hw-accent)}",
       ".hz-ico svg{width:15px;height:15px}",
-      ".hz-stage{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,340px) 1px minmax(340px,470px);align-items:center;justify-content:center;gap:48px;padding:12px 48px 28px 84px}",
+      ".hz-stage{position:relative;z-index:2;flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,340px) 1px minmax(340px,470px);align-items:center;justify-content:center;gap:48px;padding:12px 48px 28px 84px}",
       "@media (max-width:860px){.hz-stage{grid-template-columns:1fr;gap:22px;padding:10px 24px}.hz-div{display:none}.hz-art{width:200px !important;height:200px !important}}",
       ".hz-left{display:flex;flex-direction:column;align-items:flex-start;justify-self:end;width:290px;max-width:100%;min-width:0}",
       ".hz-art{width:290px;height:290px;border-radius:16px;object-fit:cover;background:rgba(255,255,255,.06);box-shadow:0 24px 70px rgba(0,0,0,.68),0 0 70px var(--hw-glow);border:1px solid rgba(255,255,255,.12);transition:transform .35s ease}",
@@ -1692,7 +1705,21 @@
     ov.setAttribute("role", "dialog");
     ov.setAttribute("aria-label", "Zen Mode");
     var tOrder = ["pink", "purple", "blue", "green", "auto"];
+    var pts = [
+      [12, 22, 0, 6.5], [22, 74, 1.4, 7.8], [38, 16, 2.6, 8.4], [48, 82, 0.8, 7.2],
+      [62, 26, 3.1, 6.8], [74, 68, 1.9, 8.1], [86, 20, 4.2, 7.5], [91, 56, 2.2, 6.9],
+      [16, 48, 3.7, 8.6], [82, 84, 0.4, 7.4]
+    ];
+    var ptHtml = "";
+    for (var pi = 0; pi < pts.length; pi++) {
+      ptHtml += '<i class="hz-pt" style="left:' + pts[pi][0] + '%;top:' + pts[pi][1] + '%;animation-delay:-' + pts[pi][2] + 's;animation-duration:' + pts[pi][3] + 's"></i>';
+    }
     ov.innerHTML =
+      '<div class="hz-fx" aria-hidden="true">' +
+        '<div class="hz-orb o1"></div><div class="hz-orb o2"></div><div class="hz-orb o3"></div>' +
+        '<div class="hz-ring"></div><div class="hz-ring r2"></div>' +
+        ptHtml +
+      '</div>' +
       '<div class="hz-top">' +
         '<button class="hz-pill" type="button" id="hz-exit-btn" title="Keluar Zen Mode (Esc)">' +
           '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M13.5 2.5C8.5 2.5 4.2 5.2 2.5 10c-.2.6-.3 1.2-.3 1.8l1.3 1.3c.6 0 1.2-.1 1.8-.3 4.8-1.7 7.5-6 7.5-10.3h.7zm-9 8.7c1.2-2.7 3.4-4.7 6.2-5.8-1.1 2.8-3.1 5-5.8 6.2l-.4-.4z"/></svg>' +
