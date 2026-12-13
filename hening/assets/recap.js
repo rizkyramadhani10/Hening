@@ -836,6 +836,16 @@
       P + " .hw-thumbs i.has-img b{visibility:hidden}",
       P + " .hw-empty{color:#8a8a8a;font-size:12px;line-height:1.5;padding:6px 0}",
       P + " .hw-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#8a8a8a;font-size:10.5px;border-top:1px solid #2c2c2c;padding-top:9px}",
+      P + " .hw-foot-acts{display:flex;align-items:center;gap:8px}",
+      P + " .hw-poster-btn{background:var(--hw-accent,#1ed760);border:0;color:#0b0b0d;border-radius:999px;padding:7px 14px;font-size:11px;font-weight:700;line-height:1.2;min-height:30px;cursor:pointer;transition:filter .15s ease,transform .15s ease}",
+      P + " .hw-poster-btn:hover{filter:brightness(1.1);transform:translateY(-1px)}",
+      "#hening-poster-modal{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.78);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:20px;font-family:'Spotify Mix UI',Segoe UI,sans-serif;animation:hwPopIn .2s ease}",
+      ".hp-box{background:#12141a;border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:12px;max-height:92vh;box-shadow:0 24px 70px rgba(0,0,0,.8)}",
+      ".hp-cv{max-height:74vh;width:auto;aspect-ratio:9/16;border-radius:12px;box-shadow:0 12px 36px rgba(0,0,0,.6);background:#0a0a0e}",
+      ".hp-acts{display:flex;align-items:center;gap:10px}",
+      ".hp-dl{background:var(--hw-accent,#1ed760);color:#0b0b0d;border:0;border-radius:999px;padding:9px 20px;font-size:12.5px;font-weight:700;cursor:pointer}",
+      ".hp-dl:hover{filter:brightness(1.1)}",
+      ".hp-close{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:9px 16px;font-size:12.5px;cursor:pointer}",
       P + " .hw-reset{background:none;border:1px solid #333;color:#9a9a9a;border-radius:999px;padding:7px 13px;font-size:10.5px;line-height:1.2;min-height:30px}",
       P + " .hw-reset:hover{border-color:#f15e6c;color:#f15e6c}",
       P + " .hw-tab:focus-visible," + P + " .hw-close:focus-visible," + P + " .hw-reset:focus-visible{outline:2px solid #1ed760;outline-offset:2px}",
@@ -1128,7 +1138,10 @@
         '</div>' +
       '</div>' +
       '<div class="hw-foot"><span>Data lokal, tidak dikirim ke mana pun.</span>' +
-        '<button class="hw-reset" type="button">Hapus data</button></div>';
+        '<div class="hw-foot-acts">' +
+          '<button class="hw-poster-btn" type="button">Buat Poster</button>' +
+          '<button class="hw-reset" type="button">Hapus data</button>' +
+        '</div></div>';
 
     box.querySelector(".hw-close").addEventListener("click", closePanel);
     var tabs = box.querySelectorAll(".hw-tab");
@@ -1145,6 +1158,9 @@
         setTheme(ev.currentTarget.getAttribute("data-theme"));
       });
     }
+    box.querySelector(".hw-poster-btn").addEventListener("click", function () {
+      openPosterModal(agg);
+    });
     box.querySelector(".hw-reset").addEventListener("click", function () {
       if (!window.confirm("Hapus semua data rekap di perangkat ini?")) return;
       state = emptyState();
@@ -1167,6 +1183,262 @@
     var first = f[0], last = f[f.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+
+  function posterRoundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function loadPosterImg(url) {
+    return new Promise(function (resolve) {
+      if (!url) return resolve(null);
+      var im = new Image();
+      im.crossOrigin = "anonymous";
+      im.onload = function () { resolve(im); };
+      im.onerror = function () { resolve(null); };
+      im.src = url;
+    });
+  }
+
+  function resolvePosterTracks(agg) {
+    var list = topTracksList(agg, 5);
+    var items = [], seen = {}, i;
+    for (i = 0; i < list.length; i++) {
+      var raw = String(list[i][0]);
+      var dot = raw.indexOf(" \u00b7 ");
+      var sub = dot > 0 ? raw.slice(0, dot) : "";
+      var name = dot > 0 ? raw.slice(dot + 3) : raw;
+      var url = (state.art && (state.art[raw] || state.art[name])) || lookupArt(artMap.tracks, name) || lookupArt(artMap.tracks, raw) || "";
+      if (!url && sub) url = (state.art && state.art[sub]) || lookupArt(artMap.artists, sub) || "";
+      items.push({ title: name, artist: sub || "Spotify", art: hiResArt(url) });
+      seen[name.toLowerCase()] = true;
+    }
+    if (items.length < 5 && apiTop && apiTop.tracks) {
+      for (i = 0; i < apiTop.tracks.length && items.length < 5; i++) {
+        var t = apiTop.tracks[i];
+        if (!t || !t.name || seen[t.name.toLowerCase()]) continue;
+        seen[t.name.toLowerCase()] = true;
+        items.push({ title: t.name, artist: t.artist || "Spotify", art: hiResArt(t.art || "") });
+      }
+    }
+    return items;
+  }
+
+  function makeCardCanvas(item, img) {
+    var w = 420, h = 520, r = 26;
+    var c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    var g = c.getContext("2d");
+    posterRoundRect(g, 0, 0, w, h, r);
+    g.clip();
+    g.fillStyle = "rgba(22,24,30,0.92)";
+    g.fillRect(0, 0, w, h);
+    if (img) {
+      g.drawImage(img, 0, 0, w, 404);
+      var grad = g.createLinearGradient(0, 290, 0, 420);
+      grad.addColorStop(0, "rgba(18,20,26,0)");
+      grad.addColorStop(1, "rgba(22,24,30,0.96)");
+      g.fillStyle = grad;
+      g.fillRect(0, 290, w, 130);
+    } else {
+      g.fillStyle = "#242834";
+      g.fillRect(0, 0, w, 404);
+    }
+    g.fillStyle = "rgba(255,255,255,0.08)";
+    g.fillRect(0, 404, w, h - 404);
+    g.textAlign = "center";
+    g.fillStyle = "#ffffff";
+    g.font = "700 26px 'Spotify Mix UI','Segoe UI',sans-serif";
+    var ttl = item.title.length > 22 ? item.title.slice(0, 21) + "\u2026" : item.title;
+    g.fillText(ttl, w / 2, 448, w - 36);
+    g.fillStyle = "rgba(255,255,255,0.72)";
+    g.font = "500 20px 'Spotify Mix UI','Segoe UI',sans-serif";
+    var art = item.artist.length > 26 ? item.artist.slice(0, 25) + "\u2026" : item.artist;
+    g.fillText(art, w / 2, 482, w - 36);
+    posterRoundRect(g, 1.5, 1.5, w - 3, h - 3, r - 1);
+    g.strokeStyle = "rgba(255,255,255,0.34)";
+    g.lineWidth = 3;
+    g.stroke();
+    return c;
+  }
+
+  function drawSkewCard(ctx, card, cx, cy, targetW, targetH, tiltSide) {
+    var slices = 30, sw = card.width / slices, dw = targetW / slices;
+    for (var i = 0; i < slices; i++) {
+      var u = i / (slices - 1);
+      var factor = tiltSide < 0 ? (0.86 + 0.14 * u) : (tiltSide > 0 ? (1 - 0.14 * u) : 1);
+      var sh = targetH * factor;
+      var dx = cx - targetW / 2 + i * dw;
+      var dy = cy - sh / 2;
+      ctx.drawImage(card, i * sw, 0, sw, card.height, dx, dy, dw + 0.6, sh);
+    }
+    if (tiltSide !== 0) {
+      ctx.fillStyle = "rgba(0,0,0,0.20)";
+      ctx.fillRect(cx - targetW / 2, cy - targetH / 2, targetW, targetH);
+    }
+  }
+
+  function renderPosterToCanvas(cv, items) {
+    var W = 1080, H = 1920;
+    cv.width = W; cv.height = H;
+    var ctx = cv.getContext("2d");
+    Promise.all(items.map(function (it) { return loadPosterImg(it.art); })).then(function (imgs) {
+      ctx.fillStyle = "#0b0d12";
+      ctx.fillRect(0, 0, W, H);
+      ctx.save();
+      ctx.filter = "blur(96px) saturate(1.45)";
+      if (imgs[0]) ctx.drawImage(imgs[0], -140, 120, W + 280, H - 240);
+      if (imgs[1]) { ctx.globalAlpha = 0.45; ctx.drawImage(imgs[1], -320, 420, 760, 760); }
+      if (imgs[2]) { ctx.globalAlpha = 0.45; ctx.drawImage(imgs[2], W - 440, 480, 760, 760); }
+      ctx.restore();
+
+      var vig = ctx.createRadialGradient(W / 2, H * 0.46, 120, W / 2, H * 0.5, 1100);
+      vig.addColorStop(0, "rgba(10,12,18,0.22)");
+      vig.addColorStop(1, "rgba(6,8,12,0.82)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, W, H);
+
+      // Logo Spotify halus di atas
+      ctx.save();
+      ctx.fillStyle = "rgba(255,255,255,0.68)";
+      ctx.beginPath();
+      ctx.arc(W / 2 - 74, 576, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(12,14,20,0.9)";
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = "round";
+      for (var wv = 0; wv < 3; wv++) {
+        ctx.beginPath();
+        ctx.arc(W / 2 - 74, 586 + wv * 1.5, 14 - wv * 3.5, Math.PI * 1.18, Math.PI * 1.82);
+        ctx.stroke();
+      }
+      ctx.font = "700 34px 'Spotify Mix UI','Segoe UI',sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("Spotify", W / 2 - 42, 588);
+      ctx.restore();
+
+      // Coverflow 5 kartu (belakang ke depan)
+      var cards = items.map(function (it, idx) { return makeCardCanvas(it, imgs[idx]); });
+      var slots = [
+        { idx: 4, cx: 848, cy: 905, w: 220, h: 318, tilt: 1 },
+        { idx: 3, cx: 232, cy: 905, w: 220, h: 318, tilt: -1 },
+        { idx: 2, cx: 734, cy: 905, w: 290, h: 400, tilt: 1 },
+        { idx: 1, cx: 346, cy: 905, w: 290, h: 400, tilt: -1 },
+        { idx: 0, cx: 540, cy: 905, w: 390, h: 486, tilt: 0 }
+      ];
+      for (var s = 0; s < slots.length; s++) {
+        var sl = slots[s];
+        if (!cards[sl.idx]) continue;
+        ctx.save();
+        ctx.shadowColor = "rgba(0,0,0,0.58)";
+        ctx.shadowBlur = sl.idx === 0 ? 44 : 26;
+        ctx.shadowOffsetY = 16;
+        if (sl.tilt === 0) ctx.drawImage(cards[sl.idx], sl.cx - sl.w / 2, sl.cy - sl.h / 2, sl.w, sl.h);
+        else drawSkewCard(ctx, cards[sl.idx], sl.cx, sl.cy, sl.w, sl.h, sl.tilt);
+        ctx.restore();
+      }
+
+      // Bar player kaca di bawah kartu
+      var bx = 80, by = 1228, bw = 920, bh = 116;
+      ctx.save();
+      posterRoundRect(ctx, bx, by, bw, bh, bh / 2);
+      ctx.fillStyle = "rgba(255,255,255,0.11)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.24)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Ikon kiri: << || >>
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
+      // ||
+      ctx.fillRect(bx + 132, by + 44, 7, 28);
+      ctx.fillRect(bx + 145, by + 44, 7, 28);
+      // <<
+      ctx.beginPath(); ctx.moveTo(bx + 54, by + 58); ctx.lineTo(bx + 72, by + 46); ctx.lineTo(bx + 72, by + 70); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(bx + 72, by + 58); ctx.lineTo(bx + 90, by + 46); ctx.lineTo(bx + 90, by + 70); ctx.closePath(); ctx.fill();
+      // >>
+      ctx.beginPath(); ctx.moveTo(bx + 218, by + 58); ctx.lineTo(bx + 200, by + 46); ctx.lineTo(bx + 200, by + 70); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(bx + 236, by + 58); ctx.lineTo(bx + 218, by + 46); ctx.lineTo(bx + 218, by + 70); ctx.closePath(); ctx.fill();
+
+      // Mini card tengah di player bar
+      var mx = bx + 286, my = by + 18, mw = 350, mh = 80;
+      posterRoundRect(ctx, mx, my, mw, mh, 18);
+      ctx.fillStyle = "rgba(10,12,18,0.68)";
+      ctx.fill();
+      if (imgs[0]) {
+        ctx.save();
+        posterRoundRect(ctx, mx + 12, my + 12, 56, 56, 10);
+        ctx.clip();
+        ctx.drawImage(imgs[0], mx + 12, my + 12, 56, 56);
+        ctx.restore();
+      }
+      var top0 = items[0] || { title: "Top Track", artist: "Spotify" };
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 18px 'Spotify Mix UI','Segoe UI',sans-serif";
+      ctx.fillText(top0.title.length > 20 ? top0.title.slice(0, 19) + "\u2026" : top0.title, mx + 82, my + 34, 210);
+      ctx.fillStyle = "rgba(255,255,255,0.68)";
+      ctx.font = "500 15px 'Spotify Mix UI','Segoe UI',sans-serif";
+      ctx.fillText(top0.artist.length > 24 ? top0.artist.slice(0, 23) + "\u2026" : top0.artist, mx + 82, my + 56, 210);
+      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.fillRect(mx + 82, my + 67, 240, 3);
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
+      ctx.fillRect(mx + 82, my + 67, 118, 3);
+
+      // Ikon kanan sederhana (speaker/bars)
+      ctx.fillStyle = "rgba(255,255,255,0.78)";
+      ctx.fillRect(bx + 704, by + 48, 22, 3);
+      ctx.fillRect(bx + 704, by + 57, 22, 3);
+      ctx.fillRect(bx + 704, by + 66, 16, 3);
+      ctx.beginPath(); ctx.arc(bx + 786, by + 58, 12, 0, Math.PI * 2); ctx.strokeStyle = "rgba(255,255,255,0.78)"; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(bx + 840, by + 52); ctx.lineTo(bx + 850, by + 52); ctx.lineTo(bx + 860, by + 44); ctx.lineTo(bx + 860, by + 72); ctx.lineTo(bx + 850, by + 64); ctx.lineTo(bx + 840, by + 64); ctx.closePath(); ctx.fill();
+      ctx.restore();
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(255,255,255,0.48)";
+      ctx.font = "500 22px 'Spotify Mix UI','Segoe UI',sans-serif";
+      ctx.fillText("Hening \u00b7 Top " + items.length + " Lagu Teratas", W / 2, 1690);
+    });
+  }
+
+  function openPosterModal(agg) {
+    var ex = document.getElementById("hening-poster-modal");
+    if (ex && ex.parentNode) ex.parentNode.removeChild(ex);
+    var items = resolvePosterTracks(agg);
+    if (!items.length) return;
+    var wrap = document.createElement("div");
+    wrap.id = "hening-poster-modal";
+    wrap.innerHTML =
+      '<div class="hp-box">' +
+        '<canvas class="hp-cv"></canvas>' +
+        '<div class="hp-acts">' +
+          '<button class="hp-dl" type="button">Unduh PNG</button>' +
+          '<button class="hp-close" type="button">Tutup</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    var cv = wrap.querySelector(".hp-cv");
+    renderPosterToCanvas(cv, items);
+    wrap.querySelector(".hp-close").addEventListener("click", function () {
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+    });
+    wrap.addEventListener("click", function (ev) {
+      if (ev.target === wrap && wrap.parentNode) wrap.parentNode.removeChild(wrap);
+    });
+    wrap.querySelector(".hp-dl").addEventListener("click", function () {
+      try {
+        var a = document.createElement("a");
+        a.download = "hening-top5-poster.png";
+        a.href = cv.toDataURL("image/png");
+        a.click();
+      } catch (e) {}
+    });
   }
 
   function openPanel() {
