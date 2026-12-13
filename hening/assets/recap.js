@@ -236,14 +236,15 @@
   var state = load();
 
   var saveTimer = null;
+  function flushSave() {
+    if (saveTimer) { window.clearTimeout(saveTimer); saveTimer = null; }
+    try {
+      window.localStorage.setItem(KEY, JSON.stringify(state));
+    } catch (e) {}
+  }
   function save() {
     if (saveTimer) return;
-    saveTimer = window.setTimeout(function () {
-      saveTimer = null;
-      try {
-        window.localStorage.setItem(KEY, JSON.stringify(state));
-      } catch (e) {}
-    }, 3000);
+    saveTimer = window.setTimeout(flushSave, 3000);
   }
 
   function dayKey(d) {
@@ -254,7 +255,7 @@
   // ---------- pengamatan pemutaran ----------
   // Sumber kebenaran: penghitung waktu di now playing bar, format "00:12 / 03:45".
   // Selama angka posisi maju, audio sedang jalan. Tidak bergantung bahasa UI.
-  var last = { pos: -1, at: 0 };
+  var last = { pos: -1, dur: 0, at: 0, key: "", artist: "", title: "", playing: false };
 
   function readTimes() {
     // Build 1.3.12: posisi dan durasi ada di dua elemen terpisah.
@@ -373,7 +374,7 @@
   var lastMetaKey = "";
   var stableTicks = 0;
 
-  function add(ms, allowArt) {
+  function addForMeta(ms, meta, allowArt) {
     var minutes = ms / 60000;
     if (!(minutes > 0)) return;
     var now = new Date();
@@ -383,7 +384,6 @@
     if (!state.hours[dk]) state.hours[dk] = {};
     bump(state.hours[dk], String(now.getHours()), minutes);
 
-    var meta = readMeta();
     if (meta && meta.title) {
       if (!state.artists[dk]) state.artists[dk] = {};
       if (!state.tracks[dk]) state.tracks[dk] = {};
@@ -402,15 +402,27 @@
     save();
   }
 
+  function add(ms, allowArt) {
+    addForMeta(ms, readMeta(), allowArt);
+  }
+
   function tick() {
     var t = readTimes();
     if (!t) return;
     var now = Date.now();
     var playing = isPlaying();
+    var meta = readMeta();
+    var tkey = meta && meta.title ? (meta.artist ? meta.artist + " \u00b7 " + meta.title : meta.title) : "";
+
     // Kalau tombol jelas bilang sedang jeda, jangan hitung apa pun.
     if (playing === false) {
       last.pos = t.pos;
+      last.dur = t.dur;
       last.at = now;
+      last.key = tkey;
+      last.artist = (meta && meta.artist) || "";
+      last.title = (meta && meta.title) || "";
+      last.playing = false;
       var fx0 = document.getElementById("hw-pb-fx");
       if (fx0) fx0.classList.remove("playing");
       return;
@@ -421,19 +433,42 @@
     }
     syncLyricsViz(playing);
     if (document.getElementById(MEANING_PANEL_ID)) {
-      var mm = readMeta();
-      var mk = mm && mm.title ? ((mm.artist ? mm.artist + " · " : "") + mm.title) : "";
-      if (mk && mk !== lastMeaningKey) openMeaningPanel();
+      if (tkey && tkey !== lastMeaningKey) openMeaningPanel();
     }
-    if (last.pos >= 0 && t.pos > last.pos) {
-      var dt = (t.pos - last.pos) * 1000;
-      var gap = last.at ? now - last.at : 1000;
-      if (dt > 8000) dt = 1000;   // lompatan besar, hampir pasti seek
-      if (gap > 8000) dt = 1000;  // jendela sempat tidur (minimize)
-      if (dt > 0) add(dt);
+
+    if (last.pos >= 0 && last.at > 0) {
+      var gap = Math.max(0, now - last.at);
+      var sameTrack = !tkey || !last.key || tkey === last.key;
+      if (sameTrack && t.pos > last.pos) {
+        var dt = (t.pos - last.pos) * 1000;
+        if (dt <= 8000 && gap <= 8000) {
+          addForMeta(dt, meta, false);
+        } else if (Math.abs(dt - gap) <= 6000) {
+          // Jendela sempat minimize/tidur dan timer ter-throttle: posisi lagu maju
+          // sejalan dengan waktu nyata, jadi hitung durasi penuhnya.
+          addForMeta(dt, meta, false);
+        } else {
+          // Seek manual: hitung maksimal 1 detik
+          addForMeta(1000, meta, false);
+        }
+      } else if (!sameTrack && last.playing && gap > 1500 && gap <= 3600000) {
+        // Berganti lagu saat jendela diminimize/tidur: bagi ke sisa lagu lama,
+        // awal lagu baru, dan sisa waktu ke total dengar.
+        var tailMs = last.dur > last.pos ? Math.min(gap, (last.dur - last.pos) * 1000) : 0;
+        var headMs = Math.min(Math.max(0, gap - tailMs), t.pos * 1000);
+        var remMs = Math.max(0, gap - tailMs - headMs);
+        if (tailMs > 0) addForMeta(tailMs, { artist: last.artist, title: last.title }, true);
+        if (headMs > 0) addForMeta(headMs, meta, false);
+        if (remMs > 0) addForMeta(remMs, null, false);
+      }
     }
     last.pos = t.pos;
+    last.dur = t.dur;
     last.at = now;
+    last.key = tkey;
+    last.artist = (meta && meta.artist) || "";
+    last.title = (meta && meta.title) || "";
+    last.playing = true;
   }
 
   // ---------- agregasi ----------
@@ -1647,7 +1682,10 @@
       applyThemeCss();
       document.addEventListener("visibilitychange", function () {
         if (document.body) document.body.classList.toggle("hw-paused", document.hidden);
+        if (document.hidden) flushSave();
       });
+      window.addEventListener("pagehide", flushSave);
+      window.addEventListener("beforeunload", flushSave);
       window.setInterval(tick, 1000);
       var tries = 0;
       ensureChip();
