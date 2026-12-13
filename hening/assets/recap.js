@@ -298,17 +298,17 @@
       "#" + ZEN_CHIP_ID + ":hover,#" + ZEN_BTN_ID + ":hover{background:rgba(255,255,255,.16);border-color:var(--hw-accent);color:var(--hw-accent);transform:translateY(-1px)}",
       "#" + ZEN_CHIP_ID + " svg,#" + ZEN_BTN_ID + " svg{width:13px;height:13px;flex:0 0 auto}",
       "#" + ZEN_OVERLAY_ID + "{position:fixed;inset:0 0 88px 0;z-index:2147482200;display:flex;flex-direction:column;background-color:var(--hw-shell-bg,#070b09);background-image:radial-gradient(circle at 28% 50%,var(--hw-glow,rgba(30,215,96,.24)) 0%,transparent 52%),var(--hw-main-img,none);background-size:cover;background-position:center;color:#fff;font-family:'Spotify Mix UI',Segoe UI,sans-serif;overflow:hidden;animation:hwPopIn .24s ease}",
-      "@keyframes hzDrift{0%,100%{transform:translate3d(0,0,0) scale(1);opacity:.32}50%{transform:translate3d(34px,-22px,0) scale(1.14);opacity:.54}}",
-      "@keyframes hzRipple{0%{transform:translate3d(-50%,-50%,0) scale(.65);opacity:.26}100%{transform:translate3d(-50%,-50%,0) scale(1.85);opacity:0}}",
-      "@keyframes hzFloat{0%{transform:translate3d(0,18px,0) scale(.7);opacity:0}25%{opacity:.78}75%{opacity:.65}100%{transform:translate3d(14px,-36px,0) scale(1.08);opacity:0}}",
+      "@keyframes hzDrift{0%,100%{transform:translate3d(0,22px,0) scale(1);opacity:.30}50%{transform:translate3d(24px,-38px,0) scale(1.14);opacity:.52}}",
+      "@keyframes hzRipple{0%{transform:translate3d(-50%,-42%,0) scale(.55);opacity:.26}100%{transform:translate3d(-50%,-62%,0) scale(1.85);opacity:0}}",
+      "@keyframes hzRise{0%{transform:translate3d(0,105vh,0) scale(.75);opacity:0}12%{opacity:.85}85%{opacity:.65}100%{transform:translate3d(0,-18vh,0) scale(1.1);opacity:0}}",
       ".hz-fx{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}",
       ".hz-orb{position:absolute;border-radius:50%;background:radial-gradient(circle,var(--hw-glow,rgba(30,215,96,.3)) 0%,transparent 68%);animation:hzDrift 15s ease-in-out infinite;will-change:transform,opacity}",
       ".hz-orb.o1{width:560px;height:560px;left:-6%;top:-10%}",
       ".hz-orb.o2{width:480px;height:480px;right:-4%;bottom:-12%;animation-duration:19s;animation-delay:-7s}",
       ".hz-orb.o3{width:380px;height:380px;left:42%;top:18%;opacity:.22;animation-duration:23s;animation-delay:-11s}",
-      ".hz-ring{position:absolute;left:32%;top:50%;width:340px;height:340px;border-radius:50%;border:1px solid var(--hw-accent,#1ed760);animation:hzRipple 8s cubic-bezier(.2,.6,.3,1) infinite;will-change:transform,opacity}",
-      ".hz-ring.r2{animation-delay:-4s}",
-      ".hz-pt{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--hw-accent,#fff);box-shadow:0 0 8px var(--hw-accent,#fff);animation:hzFloat 7s ease-in-out infinite;will-change:transform,opacity}",
+      ".hz-ring{position:absolute;width:320px;height:320px;border-radius:50%;border:1px solid var(--hw-accent,#1ed760);animation:hzRipple 8s cubic-bezier(.2,.6,.3,1) infinite;will-change:transform,opacity}",
+      ".hz-pt{position:absolute;top:0;width:3px;height:3px;border-radius:50%;background:var(--hw-accent,#fff);box-shadow:0 0 8px var(--hw-accent,#fff);animation:hzRise 8s linear infinite;will-change:transform,opacity}",
+      ".hz-streak{position:absolute;top:0;width:1.5px;height:38px;border-radius:999px;background:linear-gradient(to bottom,var(--hw-accent,#fff),transparent);opacity:.45;animation:hzRise 5.5s linear infinite;will-change:transform,opacity}",
       "body.hw-paused .hz-fx *{animation-play-state:paused}",
       "@media (prefers-reduced-motion:reduce){.hz-fx *{animation:none}}",
       ".hz-top{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:14px 156px 12px 66px;flex:0 0 auto}",
@@ -1706,19 +1706,35 @@
     ov.setAttribute("aria-label", "Zen Mode");
     var tOrder = ["pink", "purple", "blue", "green", "auto"];
     var pts = [
-      [12, 22, 0, 6.5], [22, 74, 1.4, 7.8], [38, 16, 2.6, 8.4], [48, 82, 0.8, 7.2],
-      [62, 26, 3.1, 6.8], [74, 68, 1.9, 8.1], [86, 20, 4.2, 7.5], [91, 56, 2.2, 6.9],
-      [16, 48, 3.7, 8.6], [82, 84, 0.4, 7.4]
+      [8, 1.2, 7.5, 3], [14, 4.8, 9.2, 2], [21, 2.5, 6.4, 4], [29, 6.1, 8.8, 3],
+      [37, 0.7, 10.4, 2], [44, 3.9, 7.1, 3], [53, 5.4, 8.3, 4], [61, 1.8, 9.6, 2],
+      [68, 4.3, 6.8, 3], [76, 2.9, 10.1, 2], [83, 6.6, 7.7, 4], [91, 3.3, 8.9, 3],
+      [18, 7.4, 11.2, 2], [49, 8.1, 9.5, 3], [72, 0.4, 7.9, 3], [95, 5.1, 10.6, 2]
+    ];
+    var streaks = [
+      [11, 0.9, 4.6, 34], [26, 2.7, 5.2, 46], [42, 1.5, 4.3, 30],
+      [58, 3.8, 5.6, 48], [74, 0.4, 4.9, 38], [88, 2.2, 5.1, 42]
+    ];
+    var rings = [
+      [31, 50, 340, 0, 8.5], [31, 50, 340, 4.2, 8.5],
+      [69, 46, 300, 1.8, 9.5], [69, 46, 300, 6.5, 9.5],
+      [16, 76, 220, 3.1, 10.5], [84, 26, 240, 5.0, 11.0]
     ];
     var ptHtml = "";
     for (var pi = 0; pi < pts.length; pi++) {
-      ptHtml += '<i class="hz-pt" style="left:' + pts[pi][0] + '%;top:' + pts[pi][1] + '%;animation-delay:-' + pts[pi][2] + 's;animation-duration:' + pts[pi][3] + 's"></i>';
+      ptHtml += '<i class="hz-pt" style="left:' + pts[pi][0] + '%;width:' + pts[pi][3] + 'px;height:' + pts[pi][3] + 'px;animation-delay:-' + pts[pi][1] + 's;animation-duration:' + pts[pi][2] + 's"></i>';
+    }
+    for (var si = 0; si < streaks.length; si++) {
+      ptHtml += '<i class="hz-streak" style="left:' + streaks[si][0] + '%;height:' + streaks[si][3] + 'px;animation-delay:-' + streaks[si][1] + 's;animation-duration:' + streaks[si][2] + 's"></i>';
+    }
+    var ringHtml = "";
+    for (var ri = 0; ri < rings.length; ri++) {
+      ringHtml += '<div class="hz-ring" style="left:' + rings[ri][0] + '%;top:' + rings[ri][1] + '%;width:' + rings[ri][2] + 'px;height:' + rings[ri][2] + 'px;animation-delay:-' + rings[ri][3] + 's;animation-duration:' + rings[ri][4] + 's"></div>';
     }
     ov.innerHTML =
       '<div class="hz-fx" aria-hidden="true">' +
         '<div class="hz-orb o1"></div><div class="hz-orb o2"></div><div class="hz-orb o3"></div>' +
-        '<div class="hz-ring"></div><div class="hz-ring r2"></div>' +
-        ptHtml +
+        ringHtml + ptHtml +
       '</div>' +
       '<div class="hz-top">' +
         '<button class="hz-pill" type="button" id="hz-exit-btn" title="Keluar Zen Mode (Esc)">' +
