@@ -1362,26 +1362,82 @@
         ctx.restore();
       }
 
-      // Kertas struk di tengah
+      // Kertas struk di tengah dengan efek kusut & gerigi tepi
       var pw = 660 * sc, ph = Math.min(H - 90 * sc, 1210 * sc);
       var px = (W - pw) / 2, py = (H - ph) / 2;
+      var tooth = Math.max(3, 5 * sc);
+
+      function tracePaper() {
+        var cols = Math.max(24, Math.round(pw / (tooth * 2)));
+        var step = pw / cols;
+        ctx.beginPath();
+        ctx.moveTo(px, py + tooth);
+        for (var c = 0; c < cols; c++) {
+          ctx.lineTo(px + (c + 0.5) * step, py);
+          ctx.lineTo(px + (c + 1) * step, py + tooth);
+        }
+        ctx.lineTo(px + pw, py + ph - tooth);
+        for (var c2 = cols; c2 > 0; c2--) {
+          ctx.lineTo(px + (c2 - 0.5) * step, py + ph);
+          ctx.lineTo(px + (c2 - 1) * step, py + ph - tooth);
+        }
+        ctx.closePath();
+      }
+
       ctx.save();
-      ctx.shadowColor = darkMode ? "rgba(0,0,0,0.65)" : "rgba(0,0,0,0.22)";
+      ctx.translate(W / 2, H / 2);
+      ctx.rotate(-0.012);
+      ctx.translate(-W / 2, -H / 2);
+
+      ctx.save();
+      ctx.shadowColor = darkMode ? "rgba(0,0,0,0.72)" : "rgba(0,0,0,0.26)";
       ctx.shadowBlur = 46 * sc;
-      ctx.shadowOffsetY = 18 * sc;
-      ctx.fillStyle = darkMode ? "#1c2444" : "#f7f6f2";
-      ctx.fillRect(px, py, pw, ph);
+      ctx.shadowOffsetY = 20 * sc;
+      ctx.fillStyle = darkMode ? "#1c2444" : "#f6f5f0";
+      tracePaper();
+      ctx.fill();
       ctx.restore();
 
-      // Tekstur kertas & lipatan halus
+      // Tekstur kertas kusut, lipatan, & serat
       ctx.save();
-      ctx.beginPath(); ctx.rect(px, py, pw, ph); ctx.clip();
-      var crease = ctx.createLinearGradient(px, py, px + pw, py + ph);
-      crease.addColorStop(0, darkMode ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)");
-      crease.addColorStop(0.35, "rgba(255,255,255,0)");
-      crease.addColorStop(0.55, darkMode ? "rgba(0,0,0,0.12)" : "rgba(0,0,0,0.045)");
-      crease.addColorStop(1, "rgba(255,255,255,0.02)");
-      ctx.fillStyle = crease;
+      tracePaper();
+      ctx.clip();
+      var facets = [
+        [0, 0, 0.55, 0.45, 0.10, 0.08],
+        [1, 0.1, 0.35, 0.65, 0.08, 0.11],
+        [0.15, 0.5, 0.95, 0.85, 0.09, 0.09],
+        [0.85, 0.35, 0.1, 0.9, 0.07, 0.10],
+        [0.4, 0, 0.7, 1, 0.06, 0.07]
+      ];
+      for (var fi = 0; fi < facets.length; fi++) {
+        var f = facets[fi];
+        var fg = ctx.createLinearGradient(px + f[0] * pw, py + f[1] * ph, px + f[2] * pw, py + f[3] * ph);
+        var hiA = darkMode ? f[4] * 0.9 : f[4] * 1.15;
+        var shA = darkMode ? f[5] * 1.9 : f[5] * 1.25;
+        fg.addColorStop(0, "rgba(255,255,255," + hiA + ")");
+        fg.addColorStop(0.46, "rgba(255,255,255,0)");
+        fg.addColorStop(0.52, "rgba(0,0,0," + shA + ")");
+        fg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = fg;
+        ctx.fillRect(px, py, pw, ph);
+      }
+      // Lipatan horizontal khas struk terlipat
+      var folds = [0.33, 0.67];
+      for (var fl = 0; fl < folds.length; fl++) {
+        var fy = py + ph * folds[fl];
+        var hg = ctx.createLinearGradient(px, fy - 14 * sc, px, fy + 18 * sc);
+        hg.addColorStop(0, "rgba(0,0,0,0)");
+        hg.addColorStop(0.46, darkMode ? "rgba(0,0,0,0.24)" : "rgba(0,0,0,0.11)");
+        hg.addColorStop(0.52, darkMode ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.55)");
+        hg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = hg;
+        ctx.fillRect(px, fy - 14 * sc, pw, 32 * sc);
+      }
+      // Vignet tipis di pinggir kertas
+      var ev = ctx.createRadialGradient(W / 2, H / 2, pw * 0.28, W / 2, H / 2, ph * 0.68);
+      ev.addColorStop(0, "rgba(0,0,0,0)");
+      ev.addColorStop(1, darkMode ? "rgba(0,0,0,0.22)" : "rgba(0,0,0,0.09)");
+      ctx.fillStyle = ev;
       ctx.fillRect(px, py, pw, ph);
       var pat = makeGrainPattern(ctx);
       if (pat) { ctx.fillStyle = pat; ctx.fillRect(px, py, pw, ph); }
@@ -1498,6 +1554,7 @@
       ctx.textAlign = "left";
       ctx.font = "700 " + Math.round(24 * sc) + "px 'Spotify Mix UI','Segoe UI',sans-serif";
       ctx.fillText("Spotify", W / 2 - 28 * sc, y + 8 * sc);
+      ctx.restore();
       ctx.restore();
     });
   }
