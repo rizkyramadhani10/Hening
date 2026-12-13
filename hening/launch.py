@@ -113,17 +113,16 @@ def launch() -> int:
     from . import native
 
     t0 = time.time()
-    # Siapkan plan dari cache sebelum spawn (~1ms) supaya hanya butuh 1 sesi Frida.
-    built = native.build_plan()
-    plan = built["plan"]
-    frida = native._frida()
-
     argv = [str(exe)]
     # A remote debugging port is a hole in the app; never on by default. The
     # test harness sets HENING_CDP=1 to observe playback over CDP.
     if os.environ.get("HENING_CDP"):
         argv.append("--remote-debugging-port=9222")
     try:
+        # Siapkan plan dari cache sebelum spawn (~1ms) supaya hanya butuh 1 sesi Frida.
+        built = native.build_plan()
+        plan = built["plan"]
+        frida = native._frida()
         pid = frida.spawn(argv)
     except Exception as exc:
         _log(f"launch: spawn gagal ({exc}), fallback plain start")
