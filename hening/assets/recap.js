@@ -54,8 +54,102 @@
       bg: "#081912", surface: "#102b20", border: "#207050", cardBorder: "#164d37",
       accent: "#34d399", glow: "rgba(52,211,153,.28)",
       wash: "#0a5e40", shellBg: "#06120d", shellElevated: "#0c2219", shellHighlight: "#133325", shellSidebar: "#081811"
+    },
+    auto: {
+      name: "Chameleon (Ikut Cover)",
+      pill: "/hening/pills/pills-blue.webp",
+      mainBg: "",
+      bottomBg: "",
+      bg: "#101218", surface: "#181c26", border: "#3d465c", cardBorder: "#293040",
+      accent: "#7dd3fc", glow: "rgba(125,211,252,.28)",
+      wash: "#23304d", shellBg: "#0b0d12", shellElevated: "#141822", shellHighlight: "#1e2433", shellSidebar: "#0e1118"
     }
   };
+
+  var chameleonCache = {};
+  var lastChameleonUrl = "";
+
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b);
+    var h = 0, s = 0, l = (max + min) / 2;
+    if (max !== min) {
+      var d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6;
+    }
+    return [Math.round(h * 360), Math.round(s * 100), Math.round(l * 100)];
+  }
+
+  function hslStr(h, s, l) { return "hsl(" + h + "," + s + "%," + l + "%)"; }
+  function hslaStr(h, s, l, a) { return "hsla(" + h + "," + s + "%," + l + "%," + a + ")"; }
+
+  function buildChameleonTheme(h, s) {
+    var sat = Math.max(48, Math.min(88, s));
+    var pill = "/hening/pills/pills-blue.webp";
+    if (h >= 305 || h < 20) pill = "/hening/pills/pills-red.webp";
+    else if (h >= 245 && h < 305) pill = "/hening/pills/pils-pink.webp";
+    else if (h >= 85 && h < 185) pill = "/hening/pills/pills-green.webp";
+    return {
+      name: "Chameleon (Ikut Cover)",
+      pill: pill,
+      mainBgCss: "radial-gradient(ellipse 85% 65% at 82% 85%," + hslaStr(h, sat, 44, ".42") + " 0%,transparent 65%),radial-gradient(ellipse 70% 55% at 14% 12%," + hslaStr((h + 24) % 360, sat, 38, ".28") + " 0%,transparent 65%)",
+      bottomBgCss: "linear-gradient(105deg," + hslaStr(h, sat, 32, ".52") + " 0%," + hslStr(h, Math.min(45, sat), 9) + " 48%," + hslaStr((h + 20) % 360, sat, 36, ".44") + " 100%)",
+      bg: hslStr(h, Math.min(44, sat), 9),
+      surface: hslStr(h, Math.min(42, sat), 14),
+      border: hslStr(h, Math.min(55, sat), 34),
+      cardBorder: hslStr(h, Math.min(48, sat), 24),
+      accent: hslStr(h, Math.max(72, sat), 68),
+      glow: hslaStr(h, Math.max(72, sat), 64, ".30"),
+      wash: hslStr(h, Math.min(60, sat), 26),
+      shellBg: hslStr(h, Math.min(42, sat), 7),
+      shellElevated: hslStr(h, Math.min(40, sat), 12),
+      shellHighlight: hslStr(h, Math.min(42, sat), 17),
+      shellSidebar: hslStr(h, Math.min(42, sat), 9)
+    };
+  }
+
+  function sampleCoverColor(url) {
+    if (!url || chameleonCache[url]) {
+      if (url && chameleonCache[url] && currentTheme === "auto") applyThemeVars(chameleonCache[url]);
+      return;
+    }
+    try {
+      var im = new Image();
+      im.crossOrigin = "anonymous";
+      im.onload = function () {
+        try {
+          var cv = document.createElement("canvas");
+          cv.width = 8; cv.height = 8;
+          var ctx = cv.getContext("2d");
+          ctx.drawImage(im, 0, 0, 8, 8);
+          var data = ctx.getImageData(0, 0, 8, 8).data;
+          var bestScore = -1, bestH = 210, bestS = 65;
+          for (var i = 0; i < data.length; i += 4) {
+            var hsl = rgbToHsl(data[i], data[i + 1], data[i + 2]);
+            var lumPen = 1 - Math.abs(hsl[2] - 48) / 55;
+            var score = hsl[1] * Math.max(0.2, lumPen);
+            if (score > bestScore) { bestScore = score; bestH = hsl[0]; bestS = hsl[1]; }
+          }
+          var pal = buildChameleonTheme(bestH, bestS);
+          chameleonCache[url] = pal;
+          if (currentTheme === "auto") applyThemeVars(pal);
+        } catch (e) {}
+      };
+      im.src = url;
+    } catch (e) {}
+  }
+
+  function syncChameleon() {
+    if (currentTheme !== "auto") return;
+    var u = readArt();
+    if (!u || u === lastChameleonUrl) return;
+    lastChameleonUrl = u;
+    sampleCoverColor(u);
+  }
 
   function loadTheme() {
     try {
@@ -81,8 +175,8 @@
     r.setProperty("--hw-shell-highlight", t.shellHighlight);
     r.setProperty("--hw-shell-sidebar", t.shellSidebar);
     r.setProperty("--hw-pill-img", "url('" + t.pill + "')");
-    r.setProperty("--hw-main-img", "url('" + t.mainBg + "')");
-    r.setProperty("--hw-bottom-img", "url('" + t.bottomBg + "')");
+    r.setProperty("--hw-main-img", t.mainBgCss || (t.mainBg ? "url('" + t.mainBg + "')" : "none"));
+    r.setProperty("--hw-bottom-img", t.bottomBgCss || (t.bottomBg ? "url('" + t.bottomBg + "')" : "none"));
     r.setProperty("--background-base", t.shellBg, "important");
     r.setProperty("--background-elevated-base", t.shellElevated, "important");
     r.setProperty("--background-elevated-highlight", t.shellHighlight, "important");
@@ -103,8 +197,10 @@
   function setTheme(id) {
     if (!THEMES[id]) return;
     currentTheme = id;
+    if (id === "auto") lastChameleonUrl = "";
     try { window.localStorage.setItem(THEME_KEY, id); } catch (e) {}
     applyThemeCss();
+    if (id === "auto") syncChameleon();
     var p = document.getElementById(PANEL_ID);
     if (p) {
       var dots = p.querySelectorAll(".hw-dot");
@@ -134,9 +230,9 @@
       // Ubah seluruh aksen hijau bawaan Spotify (play button, checkmark, shuffle/repeat, progress & volume bar)
       ".encore-dark-theme,.encore-bright-accent-set{--essential-bright-accent:var(--hw-accent) !important;--background-bright-accent:var(--hw-accent) !important;--text-bright-accent:var(--hw-accent) !important;--essential-positive:var(--hw-accent) !important;--text-positive:var(--hw-accent) !important;--is-active-fg-color:var(--hw-accent) !important}",
       ".encore-bright-accent-set{--background-base:var(--hw-accent) !important;--background-highlight:var(--hw-accent) !important;--background-press:var(--hw-accent) !important}",
-      "[data-testid='now-playing-bar'] button[aria-checked='true'],[data-testid='now-playing-bar'] button[aria-checked='mixed']{color:var(--hw-accent) !important}",
-      "[data-testid='now-playing-bar'] button[aria-checked='true'] svg,[data-testid='now-playing-bar'] button[aria-checked='mixed'] svg,[data-testid='now-playing-bar'] [data-encore-id='icon'][style*='1ed760'],[data-testid='now-playing-bar'] [style*='30, 215, 96']{color:var(--hw-accent) !important;fill:var(--hw-accent) !important}",
-      "[data-testid='now-playing-bar'] button[aria-checked='true']::after{background-color:var(--hw-accent) !important}",
+      "[data-testid='now-playing-bar'] button[aria-checked='true'],[data-testid='now-playing-bar'] button[aria-checked='mixed'],[data-testid='now-playing-bar'] button[aria-pressed='true'],[data-testid='now-playing-bar'] button[data-active='true']{color:var(--hw-accent) !important}",
+      "[data-testid='now-playing-bar'] button[aria-checked='true'] svg,[data-testid='now-playing-bar'] button[aria-checked='mixed'] svg,[data-testid='now-playing-bar'] button[aria-pressed='true'] svg,[data-testid='now-playing-bar'] button[data-active='true'] svg,[data-testid='now-playing-bar'] [data-encore-id='icon'][style*='1ed760'],[data-testid='now-playing-bar'] [style*='30, 215, 96']{color:var(--hw-accent) !important;fill:var(--hw-accent) !important}",
+      "[data-testid='now-playing-bar'] button[aria-checked='true']::after,[data-testid='now-playing-bar'] button[aria-pressed='true']::after,[data-testid='now-playing-bar'] button[data-active='true']::after{background-color:var(--hw-accent) !important}",
       ".f42lbbUT05gjuREF86Hw{--is-active-fg-color:var(--hw-accent) !important;position:relative}",
       ".f42lbbUT05gjuREF86Hw:hover .qZF4mfP5FsbcWwCdfwH9,.mqxKTlEZSgZ7waDd3Kl7:hover .qZF4mfP5FsbcWwCdfwH9{background-color:var(--hw-accent) !important}",
       "[data-testid='playback-progressbar'] .qZF4mfP5FsbcWwCdfwH9{background:linear-gradient(90deg,rgba(255,255,255,.72) 0%,var(--hw-accent) 100%) !important}",
@@ -432,6 +528,7 @@
       if (playing === true || (last.pos >= 0 && t.pos > last.pos)) fx1.classList.add("playing");
     }
     syncLyricsViz(playing);
+    syncChameleon();
     if (document.getElementById(MEANING_PANEL_ID)) {
       if (tkey && tkey !== lastMeaningKey) openMeaningPanel();
     }
@@ -867,10 +964,13 @@
       : esc(totalTxt);
 
     var dotsHtml = "";
-    var tKeys = ["pink", "purple", "blue", "green"];
+    var tKeys = ["pink", "purple", "blue", "green", "auto"];
     for (var ti = 0; ti < tKeys.length; ti++) {
       var tk = tKeys[ti];
-      dotsHtml += '<button class="hw-dot" type="button" data-theme="' + tk + '" aria-label="Tema ' + esc(THEMES[tk].name) + '" title="' + esc(THEMES[tk].name) + '" aria-pressed="' + (currentTheme === tk) + '" style="background:' + THEMES[tk].accent + '"></button>';
+      var bgStyle = tk === "auto"
+        ? "conic-gradient(#ff6eb4,#b57bff,#60a5fa,#34d399,#ff6eb4)"
+        : THEMES[tk].accent;
+      dotsHtml += '<button class="hw-dot" type="button" data-theme="' + tk + '" aria-label="Tema ' + esc(THEMES[tk].name) + '" title="' + esc(THEMES[tk].name) + '" aria-pressed="' + (currentTheme === tk) + '" style="background:' + bgStyle + '"></button>';
     }
 
     box.innerHTML =
@@ -1680,6 +1780,7 @@
   function boot() {
     try {
       applyThemeCss();
+      if (currentTheme === "auto") syncChameleon();
       document.addEventListener("visibilitychange", function () {
         if (document.body) document.body.classList.toggle("hw-paused", document.hidden);
         if (document.hidden) flushSave();
@@ -1708,7 +1809,7 @@
     }
   }
 
-  try { if (document.head) applyThemeCss(); } catch (e) {}
+  try { if (document.head) { applyThemeCss(); if (currentTheme === "auto") syncChameleon(); } } catch (e) {}
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })();
