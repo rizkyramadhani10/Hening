@@ -89,13 +89,12 @@
 
   function buildChameleonTheme(h, s) {
     var sat = Math.max(48, Math.min(88, s));
-    var pill = "/hening/pills/pills-blue.webp";
-    if (h >= 305 || h < 20) pill = "/hening/pills/pills-red.webp";
-    else if (h >= 245 && h < 305) pill = "/hening/pills/pils-pink.webp";
-    else if (h >= 85 && h < 185) pill = "/hening/pills/pills-green.webp";
+    var pillRot = Math.round((h - 222 + 360) % 360);
+    var pillSat = Math.max(70, Math.min(130, Math.round(s * 1.15 + 35)));
     return {
       name: "Chameleon (Ikut Cover)",
-      pill: pill,
+      pill: "/hening/pills/pills-blue.webp",
+      pillFilter: "hue-rotate(" + pillRot + "deg) saturate(" + pillSat + "%)",
       mainBgCss: "radial-gradient(ellipse 85% 65% at 82% 85%," + hslaStr(h, sat, 44, ".42") + " 0%,transparent 65%),radial-gradient(ellipse 70% 55% at 14% 12%," + hslaStr((h + 24) % 360, sat, 38, ".28") + " 0%,transparent 65%)",
       bottomBgCss: "linear-gradient(105deg," + hslaStr(h, sat, 32, ".52") + " 0%," + hslStr(h, Math.min(45, sat), 9) + " 48%," + hslaStr((h + 20) % 360, sat, 36, ".44") + " 100%)",
       bg: hslStr(h, Math.min(44, sat), 9),
@@ -175,6 +174,7 @@
     r.setProperty("--hw-shell-highlight", t.shellHighlight);
     r.setProperty("--hw-shell-sidebar", t.shellSidebar);
     r.setProperty("--hw-pill-img", "url('" + t.pill + "')");
+    r.setProperty("--hw-pill-filter", t.pillFilter || "brightness(1)");
     r.setProperty("--hw-main-img", t.mainBgCss || (t.mainBg ? "url('" + t.mainBg + "')" : "none"));
     r.setProperty("--hw-bottom-img", t.bottomBgCss || (t.bottomBg ? "url('" + t.bottomBg + "')" : "none"));
     r.setProperty("--background-base", t.shellBg, "important");
@@ -256,8 +256,8 @@
       ".hw-sp{position:absolute;color:var(--hw-accent);animation:hwTwinkle 6s ease-in-out infinite;will-change:transform,opacity}",
       "body.hw-paused .hw-orb,body.hw-paused .hw-sp,body.hw-paused #hw-pb-fx i,body.hw-amb-off .hw-orb,body.hw-amb-off .hw-sp{animation-play-state:paused}",
       "@media (prefers-reduced-motion:reduce){.hw-orb,.hw-sp,#hw-pb-fx i{animation:none}}",
-      "#" + CHIP_ID + "{position:relative;display:inline-flex;align-items:center;justify-content:center;width:112px;height:32px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.22);background-color:var(--hw-surface);background-image:var(--hw-pill-img);background-size:100% 100%;background-position:center;background-repeat:no-repeat;box-shadow:0 2px 12px var(--hw-glow)}",
-      "#" + CHIP_ID + ":hover{filter:brightness(1.14);transform:translateY(-1px)}",
+      "#" + CHIP_ID + "{position:relative;display:inline-flex;align-items:center;justify-content:center;width:112px;height:32px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.22);background-color:var(--hw-surface);background-image:var(--hw-pill-img);background-size:100% 100%;background-position:center;background-repeat:no-repeat;box-shadow:0 2px 12px var(--hw-glow);filter:var(--hw-pill-filter,brightness(1))}",
+      "#" + CHIP_ID + ":hover{filter:var(--hw-pill-filter,brightness(1)) brightness(1.14);transform:translateY(-1px)}",
       // Tombol & panel Makna Lagu (Genius API)
       "#hening-meaning-btn{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;margin-right:4px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:rgba(255,255,255,.86);font:600 11px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}",
       "#hening-meaning-btn:hover,#hening-meaning-btn[aria-expanded='true']{background:rgba(255,255,255,.14);border-color:var(--hw-accent);color:var(--hw-accent)}",
