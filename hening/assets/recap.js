@@ -290,6 +290,10 @@
       "#" + CHIP_ID + ":hover{filter:var(--hw-pill-filter,brightness(1)) brightness(1.14);transform:translateY(-1px)}",
       // Zen Clean Home: sembunyikan chip & rak non-musik tanpa menghapus node React
       "[data-hening-zen='hide']{display:none !important}",
+      "body.hw-zen [data-testid='home-page'] section{margin-bottom:18px !important}",
+      "body.hw-zen [data-testid='home-page'] [data-encore-id='cardSubtitle']{display:none !important}",
+      "body.hw-zen aside[aria-label*='Now playing'],body.hw-zen aside[aria-label*='Sedang diputar'],body.hw-zen [data-testid='right-sidebar']:not(:has([data-testid='queue-page'])){display:none !important}",
+      "body.hw-zen button[aria-label='Create playlist or folder'],body.hw-zen button[aria-label='Create'],body.hw-zen button[aria-label*='Buat'],body.hw-zen button[data-testid='whats-new-feed-button'],body.hw-zen button[aria-label=\"What's New\"],body.hw-zen button[aria-label*='Friend Activity'],body.hw-zen button[data-testid='friend-activity-button']{display:none !important}",
       "#" + ZEN_CHIP_ID + "{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:rgba(255,255,255,.86);font:600 13px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background-color .2s ease,color .2s ease,border-color .2s ease,transform .15s ease}",
       "#" + ZEN_CHIP_ID + ":hover{background:rgba(255,255,255,.15);transform:translateY(-1px)}",
       "#" + ZEN_CHIP_ID + "[aria-pressed='true']{background:var(--hw-accent) !important;color:#0b0b0d !important;border-color:transparent !important;box-shadow:0 2px 10px var(--hw-glow)}",
@@ -1421,20 +1425,29 @@
   }
 
   function syncZenHome() {
+    if (document.body) {
+      if (zenHome) document.body.classList.add("hw-zen");
+      else document.body.classList.remove("hw-zen");
+    }
     var zc = document.getElementById(ZEN_CHIP_ID);
     if (zc) {
       zc.setAttribute("aria-pressed", zenHome ? "true" : "false");
-      zc.title = zenHome ? "Zen Home aktif (klik untuk tampilkan semua)" : "Aktifkan Zen Home (sembunyikan Podcast & Audiobooks)";
+      zc.title = zenHome ? "Zen Home aktif (klik untuk tampilkan semua)" : "Aktifkan Zen Home (tampilan bersih & fokus)";
     }
-    var row = chipRow();
-    if (row) {
+    var rows = [];
+    var r0 = chipRow();
+    if (r0) rows.push(r0);
+    var lib = document.querySelector("nav");
+    if (lib) rows.push(lib);
+    for (var ri = 0; ri < rows.length; ri++) {
+      var row = rows[ri];
       var btns = row.querySelectorAll("button");
       for (var i = 0; i < btns.length; i++) {
         var b = btns[i];
         if (b.id === CHIP_ID || b.id === ZEN_CHIP_ID) continue;
         var lbl = ((b.textContent || "") + " " + (b.getAttribute("aria-label") || "")).trim().toLowerCase();
         if (/\b(podcasts?|audiobooks?)\b/.test(lbl)) {
-          var target = (b.parentNode && b.parentNode !== row) ? b.parentNode : b;
+          var target = (ri === 0 && b.parentNode && b.parentNode !== row) ? b.parentNode : b;
           if (zenHome) target.setAttribute("data-hening-zen", "hide");
           else target.removeAttribute("data-hening-zen");
         }
@@ -1443,12 +1456,21 @@
     var home = document.querySelector('[data-testid="home-page"]');
     if (home) {
       var secs = home.querySelectorAll("section");
+      var kept = 0;
       for (var j = 0; j < secs.length; j++) {
         var sec = secs[j];
+        if (sec.querySelector('[data-testid="shortcut-card"]')) {
+          sec.removeAttribute("data-hening-zen");
+          continue;
+        }
         var h = sec.querySelector("h2, h1");
         var txt = (sec.getAttribute("aria-label") || "") + " " + (h ? h.textContent : "");
-        if (zenHome && isZenTargetText(txt)) sec.setAttribute("data-hening-zen", "hide");
-        else sec.removeAttribute("data-hening-zen");
+        if (zenHome && (isZenTargetText(txt) || kept >= 2)) {
+          sec.setAttribute("data-hening-zen", "hide");
+        } else {
+          sec.removeAttribute("data-hening-zen");
+          kept++;
+        }
       }
     }
   }
