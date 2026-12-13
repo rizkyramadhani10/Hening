@@ -1350,7 +1350,8 @@
     var items = allItems.slice(0, 10);
     var sc = Math.min(W / 1080, H / 1350);
 
-    loadPosterImg(items[0] && items[0].art).then(function (bgImg) {
+    Promise.all([loadPosterImg(items[0] && items[0].art), loadPosterImg("/hening/paper-crumple.webp")]).then(function (pair) {
+      var bgImg = pair[0], paperImg = pair[1];
       // Latar belakang studio lembut
       ctx.fillStyle = darkMode ? "#090b12" : "#eceef2";
       ctx.fillRect(0, 0, W, H);
@@ -1398,49 +1399,20 @@
       ctx.fill();
       ctx.restore();
 
-      // Tekstur kertas kusut, lipatan, & serat
+      // Tekstur kertas kusut (overlay foto kertas asli)
       ctx.save();
       tracePaper();
       ctx.clip();
-      var facets = [
-        [0, 0, 0.55, 0.45, 0.10, 0.08],
-        [1, 0.1, 0.35, 0.65, 0.08, 0.11],
-        [0.15, 0.5, 0.95, 0.85, 0.09, 0.09],
-        [0.85, 0.35, 0.1, 0.9, 0.07, 0.10],
-        [0.4, 0, 0.7, 1, 0.06, 0.07]
-      ];
-      for (var fi = 0; fi < facets.length; fi++) {
-        var f = facets[fi];
-        var fg = ctx.createLinearGradient(px + f[0] * pw, py + f[1] * ph, px + f[2] * pw, py + f[3] * ph);
-        var hiA = darkMode ? f[4] * 0.9 : f[4] * 1.15;
-        var shA = darkMode ? f[5] * 1.9 : f[5] * 1.25;
-        fg.addColorStop(0, "rgba(255,255,255," + hiA + ")");
-        fg.addColorStop(0.46, "rgba(255,255,255,0)");
-        fg.addColorStop(0.52, "rgba(0,0,0," + shA + ")");
-        fg.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = fg;
-        ctx.fillRect(px, py, pw, ph);
+      if (paperImg) {
+        ctx.save();
+        ctx.globalCompositeOperation = darkMode ? "soft-light" : "multiply";
+        ctx.globalAlpha = darkMode ? 0.72 : 0.92;
+        ctx.drawImage(paperImg, px, py, pw, ph);
+        ctx.restore();
+      } else {
+        var pat = makeGrainPattern(ctx);
+        if (pat) { ctx.fillStyle = pat; ctx.fillRect(px, py, pw, ph); }
       }
-      // Lipatan horizontal khas struk terlipat
-      var folds = [0.33, 0.67];
-      for (var fl = 0; fl < folds.length; fl++) {
-        var fy = py + ph * folds[fl];
-        var hg = ctx.createLinearGradient(px, fy - 14 * sc, px, fy + 18 * sc);
-        hg.addColorStop(0, "rgba(0,0,0,0)");
-        hg.addColorStop(0.46, darkMode ? "rgba(0,0,0,0.24)" : "rgba(0,0,0,0.11)");
-        hg.addColorStop(0.52, darkMode ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.55)");
-        hg.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = hg;
-        ctx.fillRect(px, fy - 14 * sc, pw, 32 * sc);
-      }
-      // Vignet tipis di pinggir kertas
-      var ev = ctx.createRadialGradient(W / 2, H / 2, pw * 0.28, W / 2, H / 2, ph * 0.68);
-      ev.addColorStop(0, "rgba(0,0,0,0)");
-      ev.addColorStop(1, darkMode ? "rgba(0,0,0,0.22)" : "rgba(0,0,0,0.09)");
-      ctx.fillStyle = ev;
-      ctx.fillRect(px, py, pw, ph);
-      var pat = makeGrainPattern(ctx);
-      if (pat) { ctx.fillStyle = pat; ctx.fillRect(px, py, pw, ph); }
 
       var ink = darkMode ? "rgba(242,245,255,0.92)" : "rgba(26,26,30,0.88)";
       var muted = darkMode ? "rgba(210,220,245,0.72)" : "rgba(50,50,56,0.72)";
@@ -1554,6 +1526,13 @@
       ctx.textAlign = "left";
       ctx.font = "700 " + Math.round(24 * sc) + "px 'Spotify Mix UI','Segoe UI',sans-serif";
       ctx.fillText("Spotify", W / 2 - 28 * sc, y + 8 * sc);
+      if (paperImg) {
+        ctx.save();
+        ctx.globalCompositeOperation = darkMode ? "overlay" : "multiply";
+        ctx.globalAlpha = darkMode ? 0.35 : 0.48;
+        ctx.drawImage(paperImg, px, py, pw, ph);
+        ctx.restore();
+      }
       ctx.restore();
       ctx.restore();
     });

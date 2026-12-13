@@ -855,6 +855,9 @@ def patch_recap(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
     if pills_dir.is_dir():
         for fp in pills_dir.glob("*.webp"):
             files[f"hening/pills/{fp.name}"] = fp.read_bytes()
+    paper_p = next((p for p in (assets_root / "paper-crumple.webp", ASSETS / "paper-crumple.webp") if p.is_file()), None)
+    if paper_p:
+        files["hening/paper-crumple.webp"] = paper_p.read_bytes()
     for webp_sub, svg_sub, spa_sub in (
         (assets_root / "themes" / "main_bg", assets_root / "main_bg", "hening/main_bg"),
         (assets_root / "themes" / "bottom", assets_root / "bottom_player", "hening/bottom"),
