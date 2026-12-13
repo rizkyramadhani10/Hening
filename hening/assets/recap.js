@@ -17,6 +17,8 @@
   var THEME_KEY = "hening.theme.v1";
   var CHIP_ID = "hening-wrapped-chip";
   var ZEN_CHIP_ID = "hening-zen-chip";
+  var ZEN_OVERLAY_ID = "hening-zen-overlay";
+  var ZEN_BTN_ID = "hening-zen-btn";
   var ZEN_KEY = "hening_zen_home_v1";
   var PANEL_ID = "hening-wrapped-panel";
 
@@ -288,16 +290,38 @@
       "@media (prefers-reduced-motion:reduce){.hw-orb,.hw-sp,#hw-pb-fx i{animation:none}}",
       "#" + CHIP_ID + "{position:relative;display:inline-flex;align-items:center;justify-content:center;width:112px;height:32px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.22);background-color:var(--hw-surface);background-image:var(--hw-pill-img);background-size:100% 100%;background-position:center;background-repeat:no-repeat;box-shadow:0 2px 12px var(--hw-glow);filter:var(--hw-pill-filter,brightness(1))}",
       "#" + CHIP_ID + ":hover{filter:var(--hw-pill-filter,brightness(1)) brightness(1.14);transform:translateY(-1px)}",
-      // Zen Clean Home: sembunyikan chip & rak non-musik tanpa menghapus node React
+      // Zen Clean Home & Fullscreen Zen Player Overlay
       "[data-hening-zen='hide']{display:none !important}",
-      "body.hw-zen [data-testid='home-page'] section{margin-bottom:18px !important}",
-      "body.hw-zen [data-testid='home-page'] [data-encore-id='cardSubtitle']{display:none !important}",
-      "body.hw-zen aside[aria-label*='Now playing'],body.hw-zen aside[aria-label*='Sedang diputar'],body.hw-zen [data-testid='right-sidebar']:not(:has([data-testid='queue-page'])){display:none !important}",
-      "body.hw-zen button[aria-label='Create playlist or folder'],body.hw-zen button[aria-label='Create'],body.hw-zen button[aria-label*='Buat'],body.hw-zen button[data-testid='whats-new-feed-button'],body.hw-zen button[aria-label=\"What's New\"],body.hw-zen button[aria-label*='Friend Activity'],body.hw-zen button[data-testid='friend-activity-button']{display:none !important}",
-      "#" + ZEN_CHIP_ID + "{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:rgba(255,255,255,.86);font:600 13px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background-color .2s ease,color .2s ease,border-color .2s ease,transform .15s ease}",
-      "#" + ZEN_CHIP_ID + ":hover{background:rgba(255,255,255,.15);transform:translateY(-1px)}",
-      "#" + ZEN_CHIP_ID + "[aria-pressed='true']{background:var(--hw-accent) !important;color:#0b0b0d !important;border-color:transparent !important;box-shadow:0 2px 10px var(--hw-glow)}",
-      "#" + ZEN_CHIP_ID + " svg{width:13px;height:13px;flex:0 0 auto}",
+      "body.hw-zen-open [data-testid='now-playing-bar']{position:relative !important;z-index:2147482400 !important}",
+      "#" + ZEN_CHIP_ID + ",#" + ZEN_BTN_ID + "{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:rgba(255,255,255,.88);font:600 13px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background-color .2s ease,color .2s ease,border-color .2s ease,transform .15s ease}",
+      "#" + ZEN_BTN_ID + "{height:26px;padding:0 9px;margin-right:4px;font-size:11px}",
+      "#" + ZEN_CHIP_ID + ":hover,#" + ZEN_BTN_ID + ":hover{background:rgba(255,255,255,.16);border-color:var(--hw-accent);color:var(--hw-accent);transform:translateY(-1px)}",
+      "#" + ZEN_CHIP_ID + " svg,#" + ZEN_BTN_ID + " svg{width:13px;height:13px;flex:0 0 auto}",
+      "#" + ZEN_OVERLAY_ID + "{position:fixed;inset:0 0 88px 0;z-index:2147482200;display:flex;flex-direction:column;background-color:var(--hw-shell-bg,#070b09);background-image:radial-gradient(circle at 28% 50%,var(--hw-glow,rgba(30,215,96,.24)) 0%,transparent 52%),var(--hw-main-img,none);background-size:cover;background-position:center;color:#fff;font-family:'Spotify Mix UI',Segoe UI,sans-serif;overflow:hidden;animation:hwPopIn .24s ease}",
+      ".hz-top{display:flex;align-items:center;justify-content:space-between;padding:16px 156px 12px 24px;flex:0 0 auto}",
+      ".hz-pill{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.09);color:#fff;font:600 13px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background .18s ease,border-color .18s ease}",
+      ".hz-pill:hover{background:rgba(255,255,255,.16);border-color:var(--hw-accent)}",
+      ".hz-pill svg{width:14px;height:14px;color:var(--hw-accent)}",
+      ".hz-actions{display:flex;align-items:center;gap:8px}",
+      ".hz-ico{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 11px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);color:rgba(255,255,255,.84);font:600 12px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background .18s ease,color .18s ease,border-color .18s ease}",
+      ".hz-ico:hover,.hz-ico[aria-pressed='true']{background:rgba(255,255,255,.15);border-color:var(--hw-accent);color:var(--hw-accent)}",
+      ".hz-ico svg{width:15px;height:15px}",
+      ".hz-stage{flex:1;min-height:0;display:grid;grid-template-columns:minmax(250px,330px) 1px minmax(300px,560px);align-items:center;justify-content:center;gap:46px;padding:12px 48px 28px}",
+      "@media (max-width:860px){.hz-stage{grid-template-columns:1fr;gap:22px;padding:10px 24px}.hz-div{display:none}.hz-art{width:200px !important;height:200px !important}}",
+      ".hz-left{display:flex;flex-direction:column;align-items:flex-start;min-width:0}",
+      ".hz-art{width:290px;height:290px;border-radius:16px;object-fit:cover;background:rgba(255,255,255,.06);box-shadow:0 24px 70px rgba(0,0,0,.68),0 0 70px var(--hw-glow);border:1px solid rgba(255,255,255,.12);transition:transform .35s ease}",
+      ".hz-title{margin-top:20px;font-size:25px;font-weight:800;letter-spacing:-.02em;line-height:1.18;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".hz-artist{margin-top:4px;font-size:15px;color:rgba(255,255,255,.68);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".hz-sub-btns{display:flex;align-items:center;gap:12px;margin-top:14px}",
+      ".hz-sub-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:rgba(255,255,255,.82);font:600 12px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer}",
+      ".hz-sub-btn:hover{background:rgba(255,255,255,.14);border-color:var(--hw-accent);color:var(--hw-accent)}",
+      ".hz-div{width:1px;height:320px;background:linear-gradient(to bottom,transparent,rgba(255,255,255,.16),transparent)}",
+      ".hz-lyrics{height:380px;overflow-y:auto;padding:120px 8px;scrollbar-width:none;-webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 18%,#000 82%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0%,#000 18%,#000 82%,transparent 100%)}",
+      ".hz-lyrics::-webkit-scrollbar{display:none}",
+      ".hz-line{font-size:22px;font-weight:600;line-height:1.48;color:rgba(255,255,255,.38);margin:0 0 18px;transition:color .28s ease,transform .28s ease,text-shadow .28s ease;transform-origin:left center}",
+      ".hz-line.on{font-size:28px;font-weight:800;color:var(--hw-accent,#1ed760);text-shadow:0 0 26px var(--hw-glow);transform:scale(1.02)}",
+      ".hz-line.past{color:rgba(255,255,255,.52)}",
+      ".hz-ly-empty{font-size:16px;color:rgba(255,255,255,.52);line-height:1.6}",
       // Tombol & panel Makna Lagu (Genius API)
       "#hening-meaning-btn{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;margin-right:4px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:rgba(255,255,255,.86);font:600 11px 'Spotify Mix UI',Segoe UI,sans-serif;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}",
       "#hening-meaning-btn:hover,#hening-meaning-btn[aria-expanded='true']{background:rgba(255,255,255,.14);border-color:var(--hw-accent);color:var(--hw-accent)}",
@@ -1394,28 +1418,49 @@
   }
 
   function ensureMeaningBtn() {
-    if (document.getElementById(MEANING_BTN_ID)) return;
     var lyricsBtn = document.querySelector('[data-testid="lyrics-button"]');
     if (!lyricsBtn || !lyricsBtn.parentNode) return;
-    var b = document.createElement("button");
-    b.id = MEANING_BTN_ID;
-    b.type = "button";
-    b.setAttribute("aria-label", "Makna lagu");
-    b.setAttribute("aria-expanded", "false");
-    b.title = "Makna lagu (Genius)";
-    b.innerHTML = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1l1.6 4.4L14 7l-4.4 1.6L8 13l-1.6-4.4L2 7l4.4-1.6z"/></svg><span>Makna</span>';
-    b.addEventListener("click", function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      toggleMeaningPanel();
-    });
-    lyricsBtn.parentNode.insertBefore(b, lyricsBtn);
+    if (!document.getElementById(ZEN_BTN_ID)) {
+      var zb = document.createElement("button");
+      zb.id = ZEN_BTN_ID;
+      zb.type = "button";
+      zb.setAttribute("aria-label", "Zen Mode");
+      zb.title = "Buka Zen Mode (Pemutar Fokus + Lirik)";
+      zb.innerHTML = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M13.5 2.5C8.5 2.5 4.2 5.2 2.5 10c-.2.6-.3 1.2-.3 1.8l1.3 1.3c.6 0 1.2-.1 1.8-.3 4.8-1.7 7.5-6 7.5-10.3h.7zm-9 8.7c1.2-2.7 3.4-4.7 6.2-5.8-1.1 2.8-3.1 5-5.8 6.2l-.4-.4z"/></svg><span>Zen</span>';
+      zb.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleZenMode();
+      });
+      lyricsBtn.parentNode.insertBefore(zb, lyricsBtn);
+    }
+    if (!document.getElementById(MEANING_BTN_ID)) {
+      var b = document.createElement("button");
+      b.id = MEANING_BTN_ID;
+      b.type = "button";
+      b.setAttribute("aria-label", "Makna lagu");
+      b.setAttribute("aria-expanded", "false");
+      b.title = "Makna lagu (Genius)";
+      b.innerHTML = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1l1.6 4.4L14 7l-4.4 1.6L8 13l-1.6-4.4L2 7l4.4-1.6z"/></svg><span>Makna</span>';
+      b.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleMeaningPanel();
+      });
+      lyricsBtn.parentNode.insertBefore(b, lyricsBtn);
+    }
   }
 
-  // ---------- Zen Clean Home ----------
+  // ---------- Zen Clean Home & Fullscreen Zen Mode ----------
   var zenHome = (function () {
     try { return window.localStorage.getItem(ZEN_KEY) !== "0"; } catch (e) { return true; }
   })();
+  var zenLyricsCache = {};
+  var zenLastKey = "";
+  var zenLastIdx = -2;
+  var zenTimer = null;
+  var sleepEndAt = 0;
+  var sleepIv = null;
 
   function isZenTargetText(txt) {
     if (!txt) return false;
@@ -1425,15 +1470,6 @@
   }
 
   function syncZenHome() {
-    if (document.body) {
-      if (zenHome) document.body.classList.add("hw-zen");
-      else document.body.classList.remove("hw-zen");
-    }
-    var zc = document.getElementById(ZEN_CHIP_ID);
-    if (zc) {
-      zc.setAttribute("aria-pressed", zenHome ? "true" : "false");
-      zc.title = zenHome ? "Zen Home aktif (klik untuk tampilkan semua)" : "Aktifkan Zen Home (tampilan bersih & fokus)";
-    }
     var rows = [];
     var r0 = chipRow();
     if (r0) rows.push(r0);
@@ -1456,29 +1492,220 @@
     var home = document.querySelector('[data-testid="home-page"]');
     if (home) {
       var secs = home.querySelectorAll("section");
-      var kept = 0;
       for (var j = 0; j < secs.length; j++) {
         var sec = secs[j];
-        if (sec.querySelector('[data-testid="shortcut-card"]')) {
-          sec.removeAttribute("data-hening-zen");
-          continue;
-        }
         var h = sec.querySelector("h2, h1");
         var txt = (sec.getAttribute("aria-label") || "") + " " + (h ? h.textContent : "");
-        if (zenHome && (isZenTargetText(txt) || kept >= 2)) {
-          sec.setAttribute("data-hening-zen", "hide");
-        } else {
-          sec.removeAttribute("data-hening-zen");
-          kept++;
-        }
+        if (zenHome && isZenTargetText(txt)) sec.setAttribute("data-hening-zen", "hide");
+        else sec.removeAttribute("data-hening-zen");
       }
     }
   }
 
-  function toggleZenHome() {
-    zenHome = !zenHome;
-    try { window.localStorage.setItem(ZEN_KEY, zenHome ? "1" : "0"); } catch (e) {}
-    syncZenHome();
+  function parseLrc(lrc) {
+    if (!lrc) return [];
+    var lines = String(lrc).split(/\r?\n/), out = [];
+    for (var i = 0; i < lines.length; i++) {
+      var m = lines[i].match(/^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$/);
+      if (!m) continue;
+      var sec = parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + (m[3] ? parseInt(m[3].padEnd(3, "0").slice(0, 3), 10) / 1000 : 0);
+      var txt = (m[4] || "").trim();
+      if (txt) out.push({ t: sec, text: txt });
+    }
+    return out;
+  }
+
+  function fetchZenLyrics(meta, key) {
+    if (zenLyricsCache[key]) return Promise.resolve(zenLyricsCache[key]);
+    var qArtist = encodeURIComponent(meta.artist || "");
+    var qTitle = encodeURIComponent(meta.title || "");
+    var url = "https://lrclib.net/api/get?artist_name=" + qArtist + "&track_name=" + qTitle;
+    return fetch(url).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (d && (d.syncedLyrics || d.plainLyrics)) return d;
+      return fetch("https://lrclib.net/api/search?q=" + encodeURIComponent((meta.artist ? meta.artist + " " : "") + meta.title))
+        .then(function (r2) { return r2.ok ? r2.json() : []; })
+        .then(function (arr) { return Array.isArray(arr) && arr.length ? arr[0] : null; });
+    }).then(function (d) {
+      var res = { synced: d && d.syncedLyrics ? parseLrc(d.syncedLyrics) : [], plain: (d && d.plainLyrics) || "" };
+      zenLyricsCache[key] = res;
+      return res;
+    }).catch(function () { return { synced: [], plain: "" }; });
+  }
+
+  function renderZenLyrics(box, data) {
+    var lyEl = box.querySelector(".hz-lyrics");
+    if (!lyEl) return;
+    zenLastIdx = -2;
+    if (data.synced && data.synced.length) {
+      var html = "";
+      for (var i = 0; i < data.synced.length; i++) {
+        html += '<div class="hz-line" data-idx="' + i + '" data-t="' + data.synced[i].t + '">' + esc(data.synced[i].text) + '</div>';
+      }
+      lyEl.innerHTML = html;
+      syncZenLyricLine();
+    } else if (data.plain) {
+      var lines = String(data.plain).split(/\r?\n/), phtml = "";
+      for (var j = 0; j < lines.length; j++) {
+        if (lines[j].trim()) phtml += '<div class="hz-line past">' + esc(lines[j]) + '</div>';
+      }
+      lyEl.innerHTML = phtml || '<div class="hz-ly-empty">Lirik tidak tersedia.</div>';
+    } else {
+      lyEl.innerHTML = '<div class="hz-ly-empty">Lirik tersinkron tidak tersedia untuk lagu ini.</div>';
+    }
+  }
+
+  function syncZenLyricLine() {
+    var ov = document.getElementById(ZEN_OVERLAY_ID);
+    if (!ov) return;
+    var lines = ov.querySelectorAll(".hz-line[data-t]");
+    if (!lines.length) return;
+    var tm = readTimes();
+    var pos = tm ? tm.pos : 0;
+    var active = -1;
+    for (var i = 0; i < lines.length; i++) {
+      if (parseFloat(lines[i].getAttribute("data-t")) <= pos + 0.25) active = i;
+      else break;
+    }
+    if (active === zenLastIdx) return;
+    zenLastIdx = active;
+    for (var j = 0; j < lines.length; j++) {
+      lines[j].classList.toggle("on", j === active);
+      lines[j].classList.toggle("past", j < active);
+    }
+    if (active >= 0 && lines[active]) {
+      try { lines[active].scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+    }
+  }
+
+  function updateSleepBadge() {
+    var sb = document.getElementById("hz-sleep-btn");
+    if (!sb) return;
+    if (!sleepEndAt) {
+      sb.setAttribute("aria-pressed", "false");
+      sb.querySelector("span").textContent = "Timer";
+      return;
+    }
+    var left = Math.max(0, Math.ceil((sleepEndAt - Date.now()) / 60000));
+    sb.setAttribute("aria-pressed", "true");
+    sb.querySelector("span").textContent = left + "m";
+  }
+
+  function cycleSleepTimer() {
+    var mins = !sleepEndAt ? 15 : (sleepEndAt - Date.now() <= 16 * 60000 ? 30 : (sleepEndAt - Date.now() <= 31 * 60000 ? 60 : 0));
+    if (sleepIv) { window.clearInterval(sleepIv); sleepIv = null; }
+    if (!mins) {
+      sleepEndAt = 0;
+      updateSleepBadge();
+      return;
+    }
+    sleepEndAt = Date.now() + mins * 60000;
+    updateSleepBadge();
+    sleepIv = window.setInterval(function () {
+      if (!sleepEndAt) return;
+      if (Date.now() >= sleepEndAt) {
+        sleepEndAt = 0;
+        window.clearInterval(sleepIv);
+        sleepIv = null;
+        if (isPlaying() === true) {
+          var pb = document.querySelector('[data-testid="control-button-playpause"]');
+          if (pb) pb.click();
+        }
+      }
+      updateSleepBadge();
+    }, 10000);
+  }
+
+  function syncZenOverlay() {
+    var ov = document.getElementById(ZEN_OVERLAY_ID);
+    if (!ov) return;
+    var meta = readMeta();
+    var key = meta && meta.title ? ((meta.artist ? meta.artist + " \u00b7 " : "") + meta.title) : "";
+    if (key && key !== zenLastKey) {
+      zenLastKey = key;
+      var art = readArt() || (state.art && (state.art[key] || state.art[meta.title])) || "";
+      var img = ov.querySelector(".hz-art");
+      if (img && art) img.src = art;
+      var tEl = ov.querySelector(".hz-title");
+      var aEl = ov.querySelector(".hz-artist");
+      if (tEl) tEl.textContent = meta.title || "Tidak ada lagu";
+      if (aEl) aEl.textContent = meta.artist || "Spotify";
+      var lyEl = ov.querySelector(".hz-lyrics");
+      if (lyEl) lyEl.innerHTML = '<div class="hz-ly-empty">Memuat lirik...</div>';
+      fetchZenLyrics(meta, key).then(function (data) {
+        if (zenLastKey === key && document.getElementById(ZEN_OVERLAY_ID)) renderZenLyrics(ov, data);
+      });
+    }
+    syncZenLyricLine();
+  }
+
+  function closeZenMode() {
+    var ov = document.getElementById(ZEN_OVERLAY_ID);
+    if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+    if (document.body) document.body.classList.remove("hw-zen-open");
+    if (zenTimer) { window.clearInterval(zenTimer); zenTimer = null; }
+    zenLastKey = "";
+    if (window.__heningZenEsc) {
+      document.removeEventListener("keydown", window.__heningZenEsc, true);
+      window.__heningZenEsc = null;
+    }
+  }
+
+  function openZenMode() {
+    if (document.getElementById(ZEN_OVERLAY_ID)) return;
+    if (document.body) document.body.classList.add("hw-zen-open");
+    var ov = document.createElement("div");
+    ov.id = ZEN_OVERLAY_ID;
+    ov.setAttribute("role", "dialog");
+    ov.setAttribute("aria-label", "Zen Mode");
+    var tOrder = ["pink", "purple", "blue", "green", "auto"];
+    ov.innerHTML =
+      '<div class="hz-top">' +
+        '<button class="hz-pill" type="button" id="hz-exit-btn" title="Keluar Zen Mode (Esc)">' +
+          '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M13.5 2.5C8.5 2.5 4.2 5.2 2.5 10c-.2.6-.3 1.2-.3 1.8l1.3 1.3c.6 0 1.2-.1 1.8-.3 4.8-1.7 7.5-6 7.5-10.3h.7zm-9 8.7c1.2-2.7 3.4-4.7 6.2-5.8-1.1 2.8-3.1 5-5.8 6.2l-.4-.4z"/></svg>' +
+          '<span>Zen Mode \u00d7</span>' +
+        '</button>' +
+        '<div class="hz-actions">' +
+          '<button class="hz-ico" type="button" id="hz-sleep-btn" aria-pressed="false" title="Sleep Timer (15m / 30m / 60m)">' + ICON.clock + '<span>Timer</span></button>' +
+          '<button class="hz-ico" type="button" id="hz-theme-btn" title="Ganti Tema">' + ICON.spark + '<span>Tema</span></button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="hz-stage">' +
+        '<div class="hz-left">' +
+          '<img class="hz-art" src="" alt="">' +
+          '<div class="hz-title">Memuat...</div>' +
+          '<div class="hz-artist">Spotify</div>' +
+          '<div class="hz-sub-btns">' +
+            '<button class="hz-sub-btn" type="button" id="hz-like-btn">\u2665 Suka</button>' +
+            '<button class="hz-sub-btn" type="button" id="hz-meaning-btn">\u2726 Makna</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="hz-div" aria-hidden="true"></div>' +
+        '<div class="hz-lyrics"><div class="hz-ly-empty">Memuat lirik...</div></div>' +
+      '</div>';
+    document.body.appendChild(ov);
+    ov.querySelector("#hz-exit-btn").addEventListener("click", closeZenMode);
+    ov.querySelector("#hz-sleep-btn").addEventListener("click", cycleSleepTimer);
+    ov.querySelector("#hz-theme-btn").addEventListener("click", function () {
+      var idx = (tOrder.indexOf(currentTheme) + 1) % tOrder.length;
+      setTheme(tOrder[idx]);
+    });
+    ov.querySelector("#hz-like-btn").addEventListener("click", function () {
+      var hb = document.querySelector('[data-testid="now-playing-widget"] button[aria-checked], [data-testid="add-button"]');
+      if (hb) hb.click();
+    });
+    ov.querySelector("#hz-meaning-btn").addEventListener("click", toggleMeaningPanel);
+    updateSleepBadge();
+    syncZenOverlay();
+    zenTimer = window.setInterval(syncZenOverlay, 250);
+    window.__heningZenEsc = function (e) {
+      if (e.key === "Escape") closeZenMode();
+    };
+    document.addEventListener("keydown", window.__heningZenEsc, true);
+  }
+
+  function toggleZenMode() {
+    if (document.getElementById(ZEN_OVERLAY_ID)) closeZenMode();
+    else openZenMode();
   }
 
   // ---------- chip di bar filter Home ----------
@@ -1547,13 +1774,13 @@
       var zb = document.createElement("button");
       zb.id = ZEN_CHIP_ID;
       zb.type = "button";
-      zb.setAttribute("aria-label", "Zen Home");
-      zb.setAttribute("aria-pressed", zenHome ? "true" : "false");
-      zb.innerHTML = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M13.5 2.5C8.5 2.5 4.2 5.2 2.5 10c-.2.6-.3 1.2-.3 1.8l1.3 1.3c.6 0 1.2-.1 1.8-.3 4.8-1.7 7.5-6 7.5-10.3h.7zm-9 8.7c1.2-2.7 3.4-4.7 6.2-5.8-1.1 2.8-3.1 5-5.8 6.2l-.4-.4z"/></svg><span>Zen</span>';
+      zb.setAttribute("aria-label", "Zen Mode");
+      zb.title = "Buka Zen Mode (Pemutar Fokus + Lirik)";
+      zb.innerHTML = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M13.5 2.5C8.5 2.5 4.2 5.2 2.5 10c-.2.6-.3 1.2-.3 1.8l1.3 1.3c.6 0 1.2-.1 1.8-.3 4.8-1.7 7.5-6 7.5-10.3h.7zm-9 8.7c1.2-2.7 3.4-4.7 6.2-5.8-1.1 2.8-3.1 5-5.8 6.2l-.4-.4z"/></svg><span>Zen Mode</span>';
       zb.addEventListener("click", function (e) {
         e.preventDefault();
         e.stopPropagation();
-        toggleZenHome();
+        toggleZenMode();
       });
       var zHolder = document.createElement("div");
       zHolder.setAttribute("data-hening", "zen");
