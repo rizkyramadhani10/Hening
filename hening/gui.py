@@ -150,6 +150,30 @@ class App(tk.Tk):
             self.rows[key] = v
         inner.columnconfigure(1, weight=1)
 
+        # Genius Token (opsional): tempel langsung di GUI tanpa perlu edit .env manual.
+        gcard = tk.Frame(self, bg=CARD, highlightbackground=LINE, highlightthickness=1)
+        gcard.pack(fill="x", padx=pad, pady=(10, 0))
+        gin = tk.Frame(gcard, bg=CARD)
+        gin.pack(fill="x", padx=14, pady=10)
+        tk.Label(
+            gin, text="Token Genius (opsional, untuk Makna Lagu)",
+            font=FONT, bg=CARD, fg=MUTED, anchor="w",
+        ).pack(anchor="w")
+        grow = tk.Frame(gin, bg=CARD)
+        grow.pack(fill="x", pady=(6, 0))
+        self.genius_var = tk.StringVar(value=own.load_genius_token())
+        self._genius_shown = False
+        self.ent_genius = tk.Entry(
+            grow, textvariable=self.genius_var, show="•", font=("Consolas", 10),
+            bg=BG, fg=INK, insertbackground=INK, relief="flat",
+            highlightbackground=LINE, highlightthickness=1,
+        )
+        self.ent_genius.pack(side="left", fill="x", expand=True, ipady=5)
+        self.btn_genius_eye = self._btn(grow, "Lihat", self.on_toggle_genius_eye)
+        self.btn_genius_eye.pack(side="left", padx=(6, 0), ipady=2)
+        self.btn_genius_save = self._btn(grow, "Simpan", self.on_save_genius)
+        self.btn_genius_save.pack(side="left", padx=(6, 0), ipady=2)
+
         # Aksi utama: satu tombol besar, label kerja nyata (bukan "Get Started").
         acts = tk.Frame(self, bg=BG)
         acts.pack(fill="x", padx=pad, pady=(14, 0))
@@ -461,6 +485,19 @@ class App(tk.Tk):
 
         self.run_bg(job, "Mengunci versi...")
 
+    def on_toggle_genius_eye(self) -> None:
+        self._genius_shown = not self._genius_shown
+        self.ent_genius.configure(show="" if self._genius_shown else "•")
+        self.btn_genius_eye.configure(text="Tutup" if self._genius_shown else "Lihat")
+
+    def on_save_genius(self) -> None:
+        tok = own.save_genius_token(self.genius_var.get())
+        self.genius_var.set(tok)
+        if tok:
+            self.say("Token Genius disimpan lokal (klik 'Hilangkan iklan sekarang' untuk menerapkan ke Spotify).")
+        else:
+            self.say("Token Genius dikosongkan.")
+
     def on_patch(self) -> None:
         """One button, both directions: install everything, or remove it all.
 
@@ -521,6 +558,7 @@ class App(tk.Tk):
             "Spotify ditutup sebentar, lalu dibuka lagi sendiri.\n\nLanjutkan?",
         ):
             return
+        own.save_genius_token(self.genius_var.get())
         self.clear_log()
 
         def job():

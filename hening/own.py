@@ -758,6 +758,59 @@ def patch_113(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
         files[entry] = js.encode("utf-8")
 
 
+def genius_token_path() -> Path:
+    return Path.home() / "AppData" / "Roaming" / "Hening" / "genius_token.txt"
+
+
+def _clean_genius_token(raw: str) -> str:
+    s = (raw or "").strip().strip('"').strip("'")
+    if s.startswith("Bearer "):
+        s = s[7:].strip()
+    return s
+
+
+def load_genius_token() -> str:
+    import os
+
+    gtok = _clean_genius_token(os.environ.get("GENIUS_ACCESS_TOKEN") or os.environ.get("HENING_GENIUS_TOKEN") or "")
+    if gtok:
+        return gtok
+    repo_root = Path(__file__).resolve().parent.parent
+    for env_p in (Path.cwd() / ".env", repo_root / ".env"):
+        if not env_p.is_file():
+            continue
+        for line in env_p.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            if k.strip() in ("GENIUS_ACCESS_TOKEN", "HENING_GENIUS_TOKEN"):
+                gtok = _clean_genius_token(v)
+                if gtok:
+                    return gtok
+    for cand in (genius_token_path(), Path(r"D:\genius_secret.txt")):
+        if cand.is_file():
+            raw = cand.read_text(encoding="utf-8", errors="ignore").strip()
+            if "=" in raw and "\n" not in raw and not raw.startswith("Bearer "):
+                raw = raw.split("=", 1)[1]
+            gtok = _clean_genius_token(raw)
+            if gtok:
+                return gtok
+    return ""
+
+
+def save_genius_token(raw: str) -> str:
+    tok = _clean_genius_token(raw)
+    p = genius_token_path()
+    if not tok:
+        if p.is_file():
+            p.unlink()
+        return ""
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(tok, encoding="utf-8")
+    return tok
+
+
 def patch_recap(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
     """Tambahkan panel Wrapped lokal dengan menempel skrip ke entry JS.
 
@@ -774,45 +827,9 @@ def patch_recap(files: dict[str, bytes], opts: dict, log: list[str]) -> None:
         log.append("recap: assets/recap.js tidak ada, dilewati")
         return
     body = src.read_text(encoding="utf-8")
-    # Jika user punya Genius Client Access Token di env / .env, tanam hanya ke
+    # Jika user punya Genius Client Access Token di GUI / env / .env, tanam hanya ke
     # bundle terpasang (tidak pernah masuk git).
-    import os
-
-    def _clean_tok(raw: str) -> str:
-        s = raw.strip().strip('"').strip("'")
-        if s.startswith("Bearer "):
-            s = s[7:].strip()
-        return s
-
-    gtok = _clean_tok(os.environ.get("GENIUS_ACCESS_TOKEN") or os.environ.get("HENING_GENIUS_TOKEN") or "")
-    if not gtok:
-        repo_root = Path(__file__).resolve().parent.parent
-        for env_p in (Path.cwd() / ".env", repo_root / ".env"):
-            if not env_p.is_file():
-                continue
-            for line in env_p.read_text(encoding="utf-8", errors="ignore").splitlines():
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                k, v = line.split("=", 1)
-                if k.strip() in ("GENIUS_ACCESS_TOKEN", "HENING_GENIUS_TOKEN"):
-                    gtok = _clean_tok(v)
-                    if gtok:
-                        break
-            if gtok:
-                break
-    if not gtok:
-        for cand in (
-            Path.home() / "AppData" / "Roaming" / "Hening" / "genius_token.txt",
-            Path(r"D:\genius_secret.txt"),
-        ):
-            if cand.is_file():
-                raw = cand.read_text(encoding="utf-8", errors="ignore").strip()
-                if "=" in raw and "\n" not in raw and not raw.startswith("Bearer "):
-                    raw = raw.split("=", 1)[1]
-                gtok = _clean_tok(raw)
-                if gtok:
-                    break
+    gtok = load_genius_token()
     if gtok:
         body = f"window.__heningGeniusToken={json.dumps(gtok)};\n" + body
     entry = "xpui.js" if "xpui.js" in files else ("xpui-snapshot.js" if "xpui-snapshot.js" in files else None)
