@@ -840,8 +840,12 @@
       P + " .hw-poster-btn{background:var(--hw-accent,#1ed760);border:0;color:#0b0b0d;border-radius:999px;padding:7px 14px;font-size:11px;font-weight:700;line-height:1.2;min-height:30px;cursor:pointer;transition:filter .15s ease,transform .15s ease}",
       P + " .hw-poster-btn:hover{filter:brightness(1.1);transform:translateY(-1px)}",
       "#hening-poster-modal{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.78);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:20px;font-family:'Spotify Mix UI',Segoe UI,sans-serif;animation:hwPopIn .2s ease}",
-      ".hp-box{background:#12141a;border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:12px;max-height:92vh;box-shadow:0 24px 70px rgba(0,0,0,.8)}",
-      ".hp-cv{max-height:74vh;width:auto;aspect-ratio:9/16;border-radius:12px;box-shadow:0 12px 36px rgba(0,0,0,.6);background:#0a0a0e}",
+      ".hp-box{background:#12141a;border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:12px;max-height:92vh;max-width:92vw;box-shadow:0 24px 70px rgba(0,0,0,.8)}",
+      ".hp-sizes{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center}",
+      ".hp-sz{background:rgba(255,255,255,.07);color:rgba(255,255,255,.82);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:5px 12px;font-size:11.5px;font-weight:600;cursor:pointer;transition:background .15s ease,color .15s ease}",
+      ".hp-sz:hover{background:rgba(255,255,255,.14)}",
+      ".hp-sz[aria-pressed='true']{background:#fff;color:#111;border-color:#fff}",
+      ".hp-cv{max-height:68vh;max-width:86vw;width:auto;height:auto;border-radius:12px;box-shadow:0 12px 36px rgba(0,0,0,.6);background:#0a0a0e}",
       ".hp-acts{display:flex;align-items:center;gap:10px}",
       ".hp-dl{background:var(--hw-accent,#1ed760);color:#0b0b0d;border:0;border-radius:999px;padding:9px 20px;font-size:12.5px;font-weight:700;cursor:pointer}",
       ".hp-dl:hover{filter:brightness(1.1)}",
@@ -1284,68 +1288,131 @@
     }
   }
 
-  function renderPosterToCanvas(cv, items) {
-    var W = 1080, H = 1920;
+  var POSTER_SIZES = {
+    "9:16": { label: "9:16 Story", w: 1080, h: 1920 },
+    "4:5":  { label: "4:5 Feed",   w: 1080, h: 1350 },
+    "1:1":  { label: "1:1 Square", w: 1080, h: 1080 },
+    "16:9": { label: "16:9 Wide",  w: 1920, h: 1080 }
+  };
+
+  function drawSparkle4(ctx, x, y, r, alpha) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = "rgba(255,255,255," + alpha + ")";
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.quadraticCurveTo(0, 0, r, 0);
+    ctx.quadraticCurveTo(0, 0, 0, r);
+    ctx.quadraticCurveTo(0, 0, -r, 0);
+    ctx.quadraticCurveTo(0, 0, 0, -r);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function makeGrainPattern(ctx) {
+    var g = document.createElement("canvas");
+    g.width = 128; g.height = 128;
+    var gx = g.getContext("2d");
+    var imgd = gx.createImageData(128, 128);
+    var d = imgd.data;
+    for (var i = 0; i < d.length; i += 4) {
+      var v = (Math.random() * 255) | 0;
+      d[i] = d[i + 1] = d[i + 2] = v;
+      d[i + 3] = 10;
+    }
+    gx.putImageData(imgd, 0, 0);
+    return ctx.createPattern(g, "repeat");
+  }
+
+  function renderPosterToCanvas(cv, items, sizeKey) {
+    var sz = POSTER_SIZES[sizeKey] || POSTER_SIZES["9:16"];
+    var W = sz.w, H = sz.h;
     cv.width = W; cv.height = H;
+    cv.style.aspectRatio = W + " / " + H;
     var ctx = cv.getContext("2d");
+    var sc = Math.min(W / 1080, H / 1080);
+    var cx = W / 2, cy = H / 2;
+
     Promise.all(items.map(function (it) { return loadPosterImg(it.art); })).then(function (imgs) {
       ctx.fillStyle = "#0b0d12";
       ctx.fillRect(0, 0, W, H);
       ctx.save();
       ctx.filter = "blur(96px) saturate(1.45)";
-      if (imgs[0]) ctx.drawImage(imgs[0], -140, 120, W + 280, H - 240);
-      if (imgs[1]) { ctx.globalAlpha = 0.45; ctx.drawImage(imgs[1], -320, 420, 760, 760); }
-      if (imgs[2]) { ctx.globalAlpha = 0.45; ctx.drawImage(imgs[2], W - 440, 480, 760, 760); }
+      if (imgs[0]) ctx.drawImage(imgs[0], -140, -80, W + 280, H + 160);
+      if (imgs[1]) { ctx.globalAlpha = 0.42; ctx.drawImage(imgs[1], -240, H * 0.18, W * 0.72, W * 0.72); }
+      if (imgs[2]) { ctx.globalAlpha = 0.42; ctx.drawImage(imgs[2], W * 0.45, H * 0.25, W * 0.72, W * 0.72); }
       ctx.restore();
 
-      var vig = ctx.createRadialGradient(W / 2, H * 0.46, 120, W / 2, H * 0.5, 1100);
-      vig.addColorStop(0, "rgba(10,12,18,0.22)");
-      vig.addColorStop(1, "rgba(6,8,12,0.82)");
+      var vig = ctx.createRadialGradient(cx, cy, 120 * sc, cx, cy, Math.max(W, H) * 0.72);
+      vig.addColorStop(0, "rgba(10,12,18,0.18)");
+      vig.addColorStop(1, "rgba(6,8,12,0.84)");
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, W, H);
 
-      // Logo Spotify halus di atas
+      // Hiasan: cincin cahaya halus, bintang 4-sudut, & bokeh tipis
       ctx.save();
-      ctx.fillStyle = "rgba(255,255,255,0.68)";
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(cx, cy - 36 * sc, 370 * sc, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,0.045)";
+      ctx.beginPath(); ctx.arc(cx, cy - 36 * sc, 490 * sc, 0, Math.PI * 2); ctx.stroke();
+      var sp = [
+        [0.14, 0.20, 14, 0.55], [0.85, 0.22, 16, 0.60], [0.18, 0.78, 12, 0.45],
+        [0.84, 0.74, 15, 0.50], [0.28, 0.31, 8, 0.38], [0.74, 0.30, 9, 0.42]
+      ];
+      for (var si = 0; si < sp.length; si++) {
+        drawSparkle4(ctx, W * sp[si][0], H * sp[si][1], sp[si][2] * sc, sp[si][3]);
+      }
+      var pat = makeGrainPattern(ctx);
+      if (pat) { ctx.fillStyle = pat; ctx.fillRect(0, 0, W, H); }
+      ctx.restore();
+
+      // Logo Spotify halus di atas stack
+      var logoY = cy - 348 * sc;
+      ctx.save();
+      ctx.fillStyle = "rgba(255,255,255,0.72)";
       ctx.beginPath();
-      ctx.arc(W / 2 - 74, 576, 22, 0, Math.PI * 2);
+      ctx.arc(cx - 70 * sc, logoY, 20 * sc, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = "rgba(12,14,20,0.9)";
-      ctx.lineWidth = 3.2;
+      ctx.lineWidth = 3 * sc;
       ctx.lineCap = "round";
       for (var wv = 0; wv < 3; wv++) {
         ctx.beginPath();
-        ctx.arc(W / 2 - 74, 586 + wv * 1.5, 14 - wv * 3.5, Math.PI * 1.18, Math.PI * 1.82);
+        ctx.arc(cx - 70 * sc, logoY + (9 + wv * 1.4) * sc, (12.5 - wv * 3.1) * sc, Math.PI * 1.18, Math.PI * 1.82);
         ctx.stroke();
       }
-      ctx.font = "700 34px 'Spotify Mix UI','Segoe UI',sans-serif";
+      ctx.font = "700 " + Math.round(31 * sc) + "px 'Spotify Mix UI','Segoe UI',sans-serif";
       ctx.textAlign = "left";
-      ctx.fillText("Spotify", W / 2 - 42, 588);
+      ctx.fillText("Spotify", cx - 40 * sc, logoY + 11 * sc);
       ctx.restore();
 
       // Coverflow 5 kartu (belakang ke depan)
       var cards = items.map(function (it, idx) { return makeCardCanvas(it, imgs[idx]); });
+      var cardY = cy - 42 * sc;
       var slots = [
-        { idx: 4, cx: 848, cy: 905, w: 220, h: 318, tilt: 1 },
-        { idx: 3, cx: 232, cy: 905, w: 220, h: 318, tilt: -1 },
-        { idx: 2, cx: 734, cy: 905, w: 290, h: 400, tilt: 1 },
-        { idx: 1, cx: 346, cy: 905, w: 290, h: 400, tilt: -1 },
-        { idx: 0, cx: 540, cy: 905, w: 390, h: 486, tilt: 0 }
+        { idx: 4, cx: cx + 308 * sc, cy: cardY, w: 220 * sc, h: 318 * sc, tilt: 1 },
+        { idx: 3, cx: cx - 308 * sc, cy: cardY, w: 220 * sc, h: 318 * sc, tilt: -1 },
+        { idx: 2, cx: cx + 194 * sc, cy: cardY, w: 290 * sc, h: 400 * sc, tilt: 1 },
+        { idx: 1, cx: cx - 194 * sc, cy: cardY, w: 290 * sc, h: 400 * sc, tilt: -1 },
+        { idx: 0, cx: cx,            cy: cardY, w: 390 * sc, h: 486 * sc, tilt: 0 }
       ];
       for (var s = 0; s < slots.length; s++) {
         var sl = slots[s];
         if (!cards[sl.idx]) continue;
         ctx.save();
         ctx.shadowColor = "rgba(0,0,0,0.58)";
-        ctx.shadowBlur = sl.idx === 0 ? 44 : 26;
-        ctx.shadowOffsetY = 16;
+        ctx.shadowBlur = (sl.idx === 0 ? 44 : 26) * sc;
+        ctx.shadowOffsetY = 16 * sc;
         if (sl.tilt === 0) ctx.drawImage(cards[sl.idx], sl.cx - sl.w / 2, sl.cy - sl.h / 2, sl.w, sl.h);
         else drawSkewCard(ctx, cards[sl.idx], sl.cx, sl.cy, sl.w, sl.h, sl.tilt);
         ctx.restore();
       }
 
       // Bar player kaca di bawah kartu
-      var bx = 80, by = 1228, bw = 920, bh = 116;
+      var bw = 900 * sc, bh = 112 * sc;
+      var bx = cx - bw / 2, by = cy + 266 * sc;
       ctx.save();
       posterRoundRect(ctx, bx, by, bw, bh, bh / 2);
       ctx.fillStyle = "rgba(255,255,255,0.11)";
@@ -1356,54 +1423,51 @@
 
       // Ikon kiri: << || >>
       ctx.fillStyle = "rgba(255,255,255,0.88)";
-      // ||
-      ctx.fillRect(bx + 132, by + 44, 7, 28);
-      ctx.fillRect(bx + 145, by + 44, 7, 28);
-      // <<
-      ctx.beginPath(); ctx.moveTo(bx + 54, by + 58); ctx.lineTo(bx + 72, by + 46); ctx.lineTo(bx + 72, by + 70); ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(bx + 72, by + 58); ctx.lineTo(bx + 90, by + 46); ctx.lineTo(bx + 90, by + 70); ctx.closePath(); ctx.fill();
-      // >>
-      ctx.beginPath(); ctx.moveTo(bx + 218, by + 58); ctx.lineTo(bx + 200, by + 46); ctx.lineTo(bx + 200, by + 70); ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(bx + 236, by + 58); ctx.lineTo(bx + 218, by + 46); ctx.lineTo(bx + 218, by + 70); ctx.closePath(); ctx.fill();
+      ctx.fillRect(bx + 128 * sc, by + 42 * sc, 7 * sc, 28 * sc);
+      ctx.fillRect(bx + 141 * sc, by + 42 * sc, 7 * sc, 28 * sc);
+      ctx.beginPath(); ctx.moveTo(bx + 52 * sc, by + 56 * sc); ctx.lineTo(bx + 70 * sc, by + 44 * sc); ctx.lineTo(bx + 70 * sc, by + 68 * sc); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(bx + 70 * sc, by + 56 * sc); ctx.lineTo(bx + 88 * sc, by + 44 * sc); ctx.lineTo(bx + 88 * sc, by + 68 * sc); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(bx + 214 * sc, by + 56 * sc); ctx.lineTo(bx + 196 * sc, by + 44 * sc); ctx.lineTo(bx + 196 * sc, by + 68 * sc); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(bx + 232 * sc, by + 56 * sc); ctx.lineTo(bx + 214 * sc, by + 44 * sc); ctx.lineTo(bx + 214 * sc, by + 68 * sc); ctx.closePath(); ctx.fill();
 
       // Mini card tengah di player bar
-      var mx = bx + 286, my = by + 18, mw = 350, mh = 80;
-      posterRoundRect(ctx, mx, my, mw, mh, 18);
+      var mx = bx + 280 * sc, my = by + 16 * sc, mw = 342 * sc, mh = 80 * sc;
+      posterRoundRect(ctx, mx, my, mw, mh, 18 * sc);
       ctx.fillStyle = "rgba(10,12,18,0.68)";
       ctx.fill();
       if (imgs[0]) {
         ctx.save();
-        posterRoundRect(ctx, mx + 12, my + 12, 56, 56, 10);
+        posterRoundRect(ctx, mx + 12 * sc, my + 12 * sc, 56 * sc, 56 * sc, 10 * sc);
         ctx.clip();
-        ctx.drawImage(imgs[0], mx + 12, my + 12, 56, 56);
+        ctx.drawImage(imgs[0], mx + 12 * sc, my + 12 * sc, 56 * sc, 56 * sc);
         ctx.restore();
       }
       var top0 = items[0] || { title: "Top Track", artist: "Spotify" };
       ctx.textAlign = "left";
       ctx.fillStyle = "#ffffff";
-      ctx.font = "700 18px 'Spotify Mix UI','Segoe UI',sans-serif";
-      ctx.fillText(top0.title.length > 20 ? top0.title.slice(0, 19) + "\u2026" : top0.title, mx + 82, my + 34, 210);
+      ctx.font = "700 " + Math.round(18 * sc) + "px 'Spotify Mix UI','Segoe UI',sans-serif";
+      ctx.fillText(top0.title.length > 20 ? top0.title.slice(0, 19) + "\u2026" : top0.title, mx + 80 * sc, my + 34 * sc, 205 * sc);
       ctx.fillStyle = "rgba(255,255,255,0.68)";
-      ctx.font = "500 15px 'Spotify Mix UI','Segoe UI',sans-serif";
-      ctx.fillText(top0.artist.length > 24 ? top0.artist.slice(0, 23) + "\u2026" : top0.artist, mx + 82, my + 56, 210);
+      ctx.font = "500 " + Math.round(15 * sc) + "px 'Spotify Mix UI','Segoe UI',sans-serif";
+      ctx.fillText(top0.artist.length > 24 ? top0.artist.slice(0, 23) + "\u2026" : top0.artist, mx + 80 * sc, my + 55 * sc, 205 * sc);
       ctx.fillStyle = "rgba(255,255,255,0.22)";
-      ctx.fillRect(mx + 82, my + 67, 240, 3);
+      ctx.fillRect(mx + 80 * sc, my + 66 * sc, 236 * sc, 3 * sc);
       ctx.fillStyle = "rgba(255,255,255,0.88)";
-      ctx.fillRect(mx + 82, my + 67, 118, 3);
+      ctx.fillRect(mx + 80 * sc, my + 66 * sc, 116 * sc, 3 * sc);
 
-      // Ikon kanan sederhana (speaker/bars)
+      // Ikon kanan sederhana (queue/connect/speaker)
       ctx.fillStyle = "rgba(255,255,255,0.78)";
-      ctx.fillRect(bx + 704, by + 48, 22, 3);
-      ctx.fillRect(bx + 704, by + 57, 22, 3);
-      ctx.fillRect(bx + 704, by + 66, 16, 3);
-      ctx.beginPath(); ctx.arc(bx + 786, by + 58, 12, 0, Math.PI * 2); ctx.strokeStyle = "rgba(255,255,255,0.78)"; ctx.lineWidth = 2.5; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(bx + 840, by + 52); ctx.lineTo(bx + 850, by + 52); ctx.lineTo(bx + 860, by + 44); ctx.lineTo(bx + 860, by + 72); ctx.lineTo(bx + 850, by + 64); ctx.lineTo(bx + 840, by + 64); ctx.closePath(); ctx.fill();
+      ctx.fillRect(bx + 690 * sc, by + 46 * sc, 22 * sc, 3 * sc);
+      ctx.fillRect(bx + 690 * sc, by + 55 * sc, 22 * sc, 3 * sc);
+      ctx.fillRect(bx + 690 * sc, by + 64 * sc, 16 * sc, 3 * sc);
+      ctx.beginPath(); ctx.arc(bx + 770 * sc, by + 56 * sc, 11 * sc, 0, Math.PI * 2); ctx.strokeStyle = "rgba(255,255,255,0.78)"; ctx.lineWidth = 2.4 * sc; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(bx + 822 * sc, by + 50 * sc); ctx.lineTo(bx + 832 * sc, by + 50 * sc); ctx.lineTo(bx + 842 * sc, by + 42 * sc); ctx.lineTo(bx + 842 * sc, by + 70 * sc); ctx.lineTo(bx + 832 * sc, by + 62 * sc); ctx.lineTo(bx + 822 * sc, by + 62 * sc); ctx.closePath(); ctx.fill();
       ctx.restore();
 
       ctx.textAlign = "center";
       ctx.fillStyle = "rgba(255,255,255,0.48)";
-      ctx.font = "500 22px 'Spotify Mix UI','Segoe UI',sans-serif";
-      ctx.fillText("Hening \u00b7 Top " + items.length + " Lagu Teratas", W / 2, 1690);
+      ctx.font = "500 " + Math.round(21 * sc) + "px 'Spotify Mix UI','Segoe UI',sans-serif";
+      ctx.fillText("Hening \u00b7 Top " + items.length + " Lagu Teratas", cx, Math.min(H - 54 * sc, by + bh + 92 * sc));
     });
   }
 
@@ -1412,10 +1476,16 @@
     if (ex && ex.parentNode) ex.parentNode.removeChild(ex);
     var items = resolvePosterTracks(agg);
     if (!items.length) return;
+    var curSize = "9:16";
+    var szHtml = "";
+    for (var sk in POSTER_SIZES) {
+      szHtml += '<button class="hp-sz" type="button" data-sz="' + sk + '" aria-pressed="' + (sk === curSize) + '">' + esc(POSTER_SIZES[sk].label) + '</button>';
+    }
     var wrap = document.createElement("div");
     wrap.id = "hening-poster-modal";
     wrap.innerHTML =
       '<div class="hp-box">' +
+        '<div class="hp-sizes" role="group" aria-label="Pilih ukuran poster">' + szHtml + '</div>' +
         '<canvas class="hp-cv"></canvas>' +
         '<div class="hp-acts">' +
           '<button class="hp-dl" type="button">Unduh PNG</button>' +
@@ -1424,7 +1494,17 @@
       '</div>';
     document.body.appendChild(wrap);
     var cv = wrap.querySelector(".hp-cv");
-    renderPosterToCanvas(cv, items);
+    renderPosterToCanvas(cv, items, curSize);
+    var szBtns = wrap.querySelectorAll(".hp-sz");
+    for (var bi = 0; bi < szBtns.length; bi++) {
+      szBtns[bi].addEventListener("click", function (ev) {
+        curSize = ev.currentTarget.getAttribute("data-sz") || "9:16";
+        for (var k = 0; k < szBtns.length; k++) {
+          szBtns[k].setAttribute("aria-pressed", szBtns[k].getAttribute("data-sz") === curSize ? "true" : "false");
+        }
+        renderPosterToCanvas(cv, items, curSize);
+      });
+    }
     wrap.querySelector(".hp-close").addEventListener("click", function () {
       if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
     });
@@ -1434,7 +1514,7 @@
     wrap.querySelector(".hp-dl").addEventListener("click", function () {
       try {
         var a = document.createElement("a");
-        a.download = "hening-top5-poster.png";
+        a.download = "hening-top5-" + curSize.replace(":", "x") + ".png";
         a.href = cv.toDataURL("image/png");
         a.click();
       } catch (e) {}
