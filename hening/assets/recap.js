@@ -1520,14 +1520,16 @@
       var ms = window.navigator.mediaSession;
       var aw = ms && ms.metadata && ms.metadata.artwork;
       if (aw && aw.length) {
-        var best = aw[aw.length - 1].src;
-        if (best) url = best;
+        var bestSrc = "", bestW = 0;
+        for (var i = 0; i < aw.length; i++) {
+          var w = parseInt(String(aw[i].sizes || "0").split("x")[0], 10) || 0;
+          if (aw[i].src && w >= bestW) { bestW = w; bestSrc = aw[i].src; }
+        }
+        if (bestSrc) url = bestSrc;
       }
     } catch (e) {}
     if (!url) return "";
-    return String(url)
-      .replace("ab67616d00004851", "ab67616d0000b273")
-      .replace("ab67616d00001e02", "ab67616d0000b273");
+    return String(url).replace(/ab67616d0000(4851|11eb|1e02)/g, "ab67616d0000b273");
   }
 
   var zenSmoothBase = -1;
@@ -1707,8 +1709,7 @@
           '<div class="hz-title">Memuat...</div>' +
           '<div class="hz-artist">Spotify</div>' +
           '<div class="hz-sub-btns">' +
-            '<button class="hz-sub-btn" type="button" id="hz-like-btn">\u2665 Suka</button>' +
-            '<button class="hz-sub-btn" type="button" id="hz-meaning-btn">\u2726 Makna</button>' +
+            '<button class="hz-sub-btn" type="button" id="hz-meaning-btn">\u2726 Makna Lagu</button>' +
           '</div>' +
         '</div>' +
         '<div class="hz-div" aria-hidden="true"></div>' +
@@ -1720,10 +1721,6 @@
     ov.querySelector("#hz-theme-btn").addEventListener("click", function () {
       var idx = (tOrder.indexOf(currentTheme) + 1) % tOrder.length;
       setTheme(tOrder[idx]);
-    });
-    ov.querySelector("#hz-like-btn").addEventListener("click", function () {
-      var hb = document.querySelector('[data-testid="now-playing-widget"] button[aria-checked], [data-testid="add-button"]');
-      if (hb) hb.click();
     });
     ov.querySelector("#hz-meaning-btn").addEventListener("click", toggleMeaningPanel);
     updateSleepBadge();
