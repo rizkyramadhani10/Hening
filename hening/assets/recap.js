@@ -87,22 +87,24 @@
   function hslStr(h, s, l) { return "hsl(" + h + "," + s + "%," + l + "%)"; }
   function hslaStr(h, s, l, a) { return "hsla(" + h + "," + s + "%," + l + "%," + a + ")"; }
 
-  function buildChameleonTheme(h, s) {
-    var sat = Math.max(48, Math.min(88, s));
+  function buildChameleonTheme(h, s, isMono) {
+    var sat = isMono ? Math.min(8, Math.max(0, Math.round(s))) : Math.max(46, Math.min(88, Math.round(s)));
+    var accSat = isMono ? sat : Math.max(72, sat);
+    var accLum = isMono ? 84 : 68;
     var pillRot = Math.round((h - 222 + 360) % 360);
-    var pillSat = Math.max(70, Math.min(130, Math.round(s * 1.15 + 35)));
+    var pillSat = isMono ? Math.max(4, Math.round(s * 2)) : Math.max(70, Math.min(130, Math.round(s * 1.15 + 35)));
     return {
       name: "Chameleon (Ikut Cover)",
       pill: "/hening/pills/pills-blue.webp",
-      pillFilter: "hue-rotate(" + pillRot + "deg) saturate(" + pillSat + "%)",
-      mainBgCss: "radial-gradient(ellipse 85% 65% at 82% 85%," + hslaStr(h, sat, 44, ".42") + " 0%,transparent 65%),radial-gradient(ellipse 70% 55% at 14% 12%," + hslaStr((h + 24) % 360, sat, 38, ".28") + " 0%,transparent 65%)",
-      bottomBgCss: "linear-gradient(105deg," + hslaStr(h, sat, 32, ".52") + " 0%," + hslStr(h, Math.min(45, sat), 9) + " 48%," + hslaStr((h + 20) % 360, sat, 36, ".44") + " 100%)",
+      pillFilter: isMono ? ("saturate(" + pillSat + "%) brightness(1.06)") : ("hue-rotate(" + pillRot + "deg) saturate(" + pillSat + "%)"),
+      mainBgCss: "radial-gradient(ellipse 85% 65% at 82% 85%," + hslaStr(h, sat, isMono ? 34 : 44, isMono ? ".26" : ".42") + " 0%,transparent 65%),radial-gradient(ellipse 70% 55% at 14% 12%," + hslaStr((h + 24) % 360, sat, isMono ? 28 : 38, isMono ? ".18" : ".28") + " 0%,transparent 65%)",
+      bottomBgCss: "linear-gradient(105deg," + hslaStr(h, sat, isMono ? 24 : 32, isMono ? ".42" : ".52") + " 0%," + hslStr(h, Math.min(45, sat), 9) + " 48%," + hslaStr((h + 20) % 360, sat, isMono ? 26 : 36, isMono ? ".36" : ".44") + " 100%)",
       bg: hslStr(h, Math.min(44, sat), 9),
       surface: hslStr(h, Math.min(42, sat), 14),
       border: hslStr(h, Math.min(55, sat), 34),
       cardBorder: hslStr(h, Math.min(48, sat), 24),
-      accent: hslStr(h, Math.max(72, sat), 68),
-      glow: hslaStr(h, Math.max(72, sat), 64, ".30"),
+      accent: hslStr(h, accSat, accLum),
+      glow: hslaStr(h, accSat, isMono ? 76 : 64, isMono ? ".20" : ".30"),
       wash: hslStr(h, Math.min(60, sat), 26),
       shellBg: hslStr(h, Math.min(42, sat), 7),
       shellElevated: hslStr(h, Math.min(40, sat), 12),
@@ -122,18 +124,41 @@
       im.onload = function () {
         try {
           var cv = document.createElement("canvas");
-          cv.width = 8; cv.height = 8;
+          cv.width = 12; cv.height = 12;
           var ctx = cv.getContext("2d");
-          ctx.drawImage(im, 0, 0, 8, 8);
-          var data = ctx.getImageData(0, 0, 8, 8).data;
-          var bestScore = -1, bestH = 210, bestS = 65;
+          ctx.drawImage(im, 0, 0, 12, 12);
+          var data = ctx.getImageData(0, 0, 12, 12).data;
+          var bins = [];
+          for (var b = 0; b < 12; b++) bins.push({ w: 0, sin: 0, cos: 0, s: 0 });
+          var sumS = 0, nPix = data.length / 4;
           for (var i = 0; i < data.length; i += 4) {
             var hsl = rgbToHsl(data[i], data[i + 1], data[i + 2]);
-            var lumPen = 1 - Math.abs(hsl[2] - 48) / 55;
-            var score = hsl[1] * Math.max(0.2, lumPen);
-            if (score > bestScore) { bestScore = score; bestH = hsl[0]; bestS = hsl[1]; }
+            sumS += hsl[1];
+            if (hsl[1] < 14 || hsl[2] < 10 || hsl[2] > 90) continue;
+            var lumPen = 1 - Math.abs(hsl[2] - 50) / 60;
+            var wt = hsl[1] * Math.max(0.2, lumPen);
+            var idx = Math.floor(((hsl[0] + 15) % 360) / 30);
+            var rad = hsl[0] * Math.PI / 180;
+            bins[idx].w += wt;
+            bins[idx].sin += Math.sin(rad) * wt;
+            bins[idx].cos += Math.cos(rad) * wt;
+            bins[idx].s += hsl[1] * wt;
           }
-          var pal = buildChameleonTheme(bestH, bestS);
+          var avgS = nPix ? (sumS / nPix) : 0;
+          var bestIdx = -1, bestW = 0, totalW = 0;
+          for (var j = 0; j < 12; j++) {
+            totalW += bins[j].w;
+            if (bins[j].w > bestW) { bestW = bins[j].w; bestIdx = j; }
+          }
+          var pal;
+          if (avgS < 13 || bestIdx < 0 || totalW < 60) {
+            pal = buildChameleonTheme(210, avgS, true);
+          } else {
+            var win = bins[bestIdx];
+            var domH = Math.round((Math.atan2(win.sin, win.cos) * 180 / Math.PI + 360) % 360);
+            var domS = Math.round(win.s / win.w);
+            pal = buildChameleonTheme(domH, domS, false);
+          }
           chameleonCache[url] = pal;
           if (currentTheme === "auto") applyThemeVars(pal);
         } catch (e) {}
